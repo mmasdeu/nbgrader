@@ -356,7 +356,7 @@ if it prints a lot first.
 
 ## Phase 4: Create Assignment sidebar
 
-### 11. Check cells as they change, with a clickable list of issues
+### ~~11. Check cells as they change, with a clickable list of issues~~ (done, see ITEM_11.md)
 
 **Problem.**
 - IDs are only checked when you save (`_onValidateIds`). Only the first problem is shown,

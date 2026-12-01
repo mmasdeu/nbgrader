@@ -24,6 +24,7 @@ import {
   ToolData
 } from './create_assignment_model';
 import { randomCellId, renewDuplicateIds } from './ids';
+import { IIssue, ILintCell, lintNotebook } from './lint';
 
 const CSS_CELL_HEADER = 'nbgrader-CellHeader';
 const CSS_CELL_ID = 'nbgrader-CellId';
@@ -42,12 +43,32 @@ const CSS_NOTEBOOK_POINTS = 'nbgrader-NotebookPoints';
 const CSS_NOTEBOOK_WIDGET = 'nbgrader-NotebookWidget';
 const CSS_TOTAL_POINTS_INPUT = 'nbgrader-TotalPointsInput';
 const CSS_ERROR_DIALOG = 'nbgrader-ErrorDialog'
+const CSS_ISSUES_WIDGET = 'nbgrader-IssuesWidget';
+const CSS_MOD_ERROR = 'nbgrader-mod-error';
+const CSS_MOD_WARNING = 'nbgrader-mod-warning';
+const CSS_MOD_INVALID = 'nbgrader-mod-invalid';
+const LINT_DELAY = 300;
 
 
 function showErrorDialog<T>(options: Partial<Dialog.IOptions<T>> = {}): Promise<Dialog.IResult<T>> {
   const dialog = new Dialog(options);
   dialog.addClass(CSS_ERROR_DIALOG);
   return dialog.launch();
+}
+
+/**
+ * Check the nbgrader cells of a notebook.
+ */
+function lintModel(model: INotebookModel): IIssue[] {
+  const cells: ILintCell[] = [];
+  for (const cellModel of model.cells) {
+    cells.push({
+      cellType: cellModel.type as ILintCell['cellType'],
+      source: cellModel.sharedModel.getSource(),
+      nbgrader: (cellModel.getMetadata('nbgrader') ?? null) as unknown as ILintCell['nbgrader']
+    });
+  }
+  return lintNotebook(cells);
 }
 
 /**
@@ -354,7 +375,17 @@ class CellWidget extends Panel {
         this._gradeIdInput.value = toolData.id;
       }
       if (!this._points.classList.contains(CSS_MOD_UNEDITABLE)) {
-        toolData.points = this._pointsInput.valueAsNumber;
+        const points = this._pointsInput.valueAsNumber;
+        if (Number.isNaN(points) || points < 0) {
+          // not a valid number of points: keep the points the cell has
+          const previous = CellModel.getNbgraderData(this.cellModel)?.getPoints() ?? 0;
+          this._flashInvalid(this._pointsInput);
+          this._setPoints(previous);
+          toolData.points = previous;
+        }
+        else {
+          toolData.points = points;
+        }
       }
       const data = CellModel.newNbgraderData(toolData);
       CellModel.setNbgraderData(data, this.cellModel);
@@ -480,6 +511,26 @@ class CellWidget extends Panel {
     label.appendChild(selectWrap);
     element.appendChild(label);
     return element;
+  }
+
+  private _flashInvalid(input: HTMLInputElement): void {
+    input.classList.add(CSS_MOD_INVALID);
+    window.setTimeout(() => input.classList.remove(CSS_MOD_INVALID), 1500);
+  }
+
+  /**
+   * Show the problems found in this cell (an empty list clears them).
+   */
+  setIssues(issues: IIssue[]): void {
+    this.removeClass(CSS_MOD_ERROR);
+    this.removeClass(CSS_MOD_WARNING);
+    if (issues.some(issue => issue.severity === 'error')) {
+      this.addClass(CSS_MOD_ERROR);
+    }
+    else if (issues.length > 0) {
+      this.addClass(CSS_MOD_WARNING);
+    }
+    this.node.title = issues.map(issue => issue.message).join('\n');
   }
 
   private _setGradeId(value: string): void {
@@ -850,28 +901,55 @@ class NotebookWidget extends Panel {
     });
   }
 
+  /**
+   * Check the cells when the notebook is saved, and list all the errors.
+   */
   private _validateIds(): void {
-    const set = new Set<string>();
-    const valid = /^[a-zA-Z0-9_\-]+$/;
-    for (let cellModel of this.notebookPanel.model.cells) {
-      const nbgraderData = CellModel.getNbgraderData(cellModel);
-
-      if (nbgraderData == null) continue;
-
-      const id = nbgraderData.data.grade_id;
-
-      if (!valid.test(id)) {
-        this._warnInvalidId(true, false, id);
-        return;
-      }
-      else if (set.has(id)) {
-        this._warnInvalidId(false, true, id);
-        return;
-      }
-      else {
-        set.add(id);
-      }
+    const errors = lintModel(this.notebookPanel.model).filter(issue => issue.severity === 'error');
+    if (errors.length === 0) {
+      return;
     }
+    const body = document.createElement('div');
+    const intro = document.createElement('p');
+    intro.innerText = 'The nbgrader cells of this notebook have problems that must be fixed ' +
+        'before the assignment can be generated:';
+    body.appendChild(intro);
+    const list = document.createElement('ul');
+    for (const issue of errors) {
+      const item = document.createElement('li');
+      item.innerText = `Cell ${issue.index + 1}: ${issue.message}`;
+      list.appendChild(item);
+    }
+    body.appendChild(list);
+    showErrorDialog({
+      buttons: [Dialog.okButton()],
+      title: 'Problems in the nbgrader cells',
+      body: new Widget({node: body})
+    });
+  }
+
+  /**
+   * Show the problems found in the cells, in the cells themselves.
+   */
+  setIssues(issues: IIssue[]): void {
+    const byIndex = new Map<number, IIssue[]>();
+    for (const issue of issues) {
+      byIndex.set(issue.index, [...(byIndex.get(issue.index) ?? []), issue]);
+    }
+    let index = 0;
+    for (const cellModel of this.notebookPanel.model.cells) {
+      this._cellWidgets.get(cellModel)?.setIssues(byIndex.get(index) ?? []);
+      index++;
+    }
+  }
+
+  /**
+   * Make a cell the active cell of the notebook and scroll to it.
+   */
+  revealCell(index: number): void {
+    const notebook = this.notebookPanel.content;
+    notebook.activeCellIndex = index;
+    notebook.scrollToItem(index).catch((): void => undefined);
   }
 
   private _validateSchemaVersion(): void {
@@ -883,30 +961,6 @@ class NotebookWidget extends Panel {
         this._warnSchemaVersion(version);
         return;
       }
-    }
-  }
-
-  private _warnInvalidId(badFormat: boolean, duplicateId: boolean, id: string):
-      void {
-    const options = {
-      buttons: [Dialog.okButton()],
-      title: undefined as string,
-      body: undefined as string
-    };
-    if (badFormat) {
-      options.title = 'Invalid nbgrader cell ID';
-      options.body = 'At least one cell has an invalid nbgrader ID. Cell IDs ' +
-          'must contain at least one character, and may only contain ' +
-          'letters, numbers, hyphens, and/or underscores.';
-      showErrorDialog(options);
-      return;
-    }
-    else if (duplicateId) {
-      options.title = 'Duplicate nbgrader cell ID';
-      options.body = `The nbgrader ID "${id}" has been used for more than ` +
-          `one cell. Please make sure all grade cells have unique ids.`;
-      showErrorDialog(options);
-      return;
     }
   }
 
@@ -956,6 +1010,51 @@ class NotebookWidget extends Panel {
 }
 
 /**
+ * Lists the problems found in the cells of a notebook. Clicking a problem
+ * selects the cell it is about.
+ */
+class IssuesWidget extends Widget {
+
+  constructor(onSelect: (index: number) => void) {
+    super();
+    this.addClass(CSS_ISSUES_WIDGET);
+    this._onSelect = onSelect;
+    this.hide();
+  }
+
+  set issues(issues: IIssue[]) {
+    this.node.textContent = '';
+    if (issues.length === 0) {
+      this.hide();
+      return;
+    }
+    const errors = issues.filter(issue => issue.severity === 'error').length;
+    const header = document.createElement('div');
+    header.className = 'nbgrader-IssuesHeader';
+    header.innerText = `${errors} error(s), ${issues.length - errors} warning(s)`;
+    this.node.appendChild(header);
+    const list = document.createElement('ul');
+    for (const issue of issues) {
+      const item = document.createElement('li');
+      item.className = issue.severity === 'error' ? CSS_MOD_ERROR : CSS_MOD_WARNING;
+      const link = document.createElement('a');
+      link.href = '#';
+      link.innerText = `Cell ${issue.index + 1}: ${issue.message}`;
+      link.addEventListener('click', event => {
+        event.preventDefault();
+        this._onSelect(issue.index);
+      });
+      item.appendChild(link);
+      list.appendChild(item);
+    }
+    this.node.appendChild(list);
+    this.show();
+  }
+
+  private _onSelect: (index: number) => void;
+}
+
+/**
  * Contains a notebook's "Create Assignment" UI.
  */
 class NotebookPanelWidget extends Panel {
@@ -971,6 +1070,10 @@ class NotebookPanelWidget extends Panel {
     this._notebookWidget.cellMetadataChanged.connect(
       this._onCellMetadataChange, this
     );
+    // check the cells whenever the notebook changes (the checks run when
+    // the user stops typing)
+    panel.model.contentChanged.connect(this._scheduleLint, this);
+    this._lint();
   }
 
   dispose(): void {
@@ -983,6 +1086,15 @@ class NotebookPanelWidget extends Panel {
     this._notebookWidget.cellMetadataChanged.disconnect(
       this._onCellMetadataChange, this
     );
+    this._notebookWidget.notebookPanel?.model?.contentChanged?.disconnect(
+      this._scheduleLint, this
+    );
+    if (this._lintTimer !== null) {
+      window.clearTimeout(this._lintTimer);
+      this._lintTimer = null;
+    }
+    this._issuesWidget?.dispose();
+    this._issuesWidget = null;
     this._notebookHeaderWidget?.dispose();
     this._notebookWidget?.dispose();
     this._notebookHeaderWidget = null;
@@ -1005,8 +1117,29 @@ class NotebookPanelWidget extends Panel {
   private _initLayout(panel: NotebookPanel): void {
     this._notebookHeaderWidget = new NotebookHeaderWidget();
     this._notebookWidget = new NotebookWidget(panel);
+    this._issuesWidget = new IssuesWidget(index => this._notebookWidget.revealCell(index));
     this.addWidget(this._notebookHeaderWidget);
+    this.addWidget(this._issuesWidget);
     this.addWidget(this._notebookWidget);
+  }
+
+  private _scheduleLint(): void {
+    if (this._lintTimer !== null) {
+      window.clearTimeout(this._lintTimer);
+    }
+    this._lintTimer = window.setTimeout(() => {
+      this._lintTimer = null;
+      this._lint();
+    }, LINT_DELAY);
+  }
+
+  private _lint(): void {
+    if (this.isDisposed || !this._notebookWidget?.notebookPanel?.model) {
+      return;
+    }
+    const issues = lintModel(this._notebookWidget.notebookPanel.model);
+    this._issuesWidget.issues = issues;
+    this._notebookWidget.setIssues(issues);
   }
 
   /**
@@ -1029,5 +1162,7 @@ class NotebookPanelWidget extends Panel {
   }
 
   private _notebookHeaderWidget: NotebookHeaderWidget;
+  private _issuesWidget: IssuesWidget;
+  private _lintTimer: number | null = null;
   private _notebookWidget: NotebookWidget;
 }
