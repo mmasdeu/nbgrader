@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { describeBadge } from '../../../src/create_assignment/badge';
+import { describeBadge, TYPE_HELP, TYPE_LABELS } from '../../../src/create_assignment/badge';
 import { NbgraderMetadata } from '../../../src/create_assignment/create_assignment_model';
 
 // These test the text of the badges only; they don't need a browser.
@@ -31,5 +31,13 @@ test.describe('cell badges', () => {
   test('read-only cell', () => {
     const badge = describeBadge(meta({ locked: true, grade_id: 'intro' }), 'markdown');
     expect(badge).toEqual({ type: 'readonly', text: 'Read-only · intro 🔒' });
+  });
+
+  test('every cell type has a label and an explanation', () => {
+    for (const type of ['manual', 'task', 'solution', 'tests', 'readonly']) {
+      expect(TYPE_LABELS[type]).toBeTruthy();
+      expect(TYPE_HELP[type].length).toBeGreaterThan(20);
+    }
+    expect(TYPE_HELP['']).toBeTruthy();
   });
 });

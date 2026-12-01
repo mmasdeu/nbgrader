@@ -233,3 +233,9 @@
 .jp-Notebook .jp-Cell[data-nbgrader-issue='warning']::before {
   outline: 2px solid var(--jp-warn-color1);
 }
+
+.nbgrader-CellTypeHelp {
+  margin-top: 4px;
+  font-size: var(--jp-ui-font-size0);
+  color: var(--jp-ui-font-color2);
+}

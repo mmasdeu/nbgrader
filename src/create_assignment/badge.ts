@@ -10,6 +10,22 @@ export const TYPE_LABELS: { [type: string]: string } = {
 };
 
 /**
+ * One-line explanations of the cell types, shown under the type selector.
+ */
+export const TYPE_HELP: { [type: string]: string } = {
+  '': 'An ordinary cell: students can edit it, and it is not graded.',
+  manual:
+    'Written answer, graded by hand: students edit it, and you give it points in the formgrader.',
+  task:
+    'A task (a multi-part question) with its own points, graded by hand. Students cannot edit the task text.',
+  solution:
+    'Students write code here. It is not worth points itself: the "Autograded tests" cells after it grade it.',
+  tests:
+    'Tests that grade the answer above: worth points, students cannot edit them, and they can contain hidden tests.',
+  readonly: 'Students can see this cell but changes to it are discarded.'
+};
+
+/**
  * What a cell's badge shows.
  */
 export interface IBadge {

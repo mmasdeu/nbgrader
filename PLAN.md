@@ -452,7 +452,7 @@ These IDs appear in the formgrader and in students' feedback.
   matching keeps the real cell. Without item 2, the pasted cell could be graded in its
   place.
 
-### 15. Explain the cell types
+### ~~15. Explain the cell types~~ (done, see ITEM_15.md)
 
 **Implementation.**
 - In `_newTaskElement`, add a `title` to each `<option>` and a short line of help text

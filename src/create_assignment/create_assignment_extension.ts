@@ -23,6 +23,7 @@ import {
   NBGRADER_SCHEMA_VERSION,
   ToolData
 } from './create_assignment_model';
+import { TYPE_HELP, TYPE_LABELS } from './badge';
 import { renewDuplicateIds, suggestId } from './ids';
 import { IIssue } from './lint';
 import { idCells, lintModel } from './lint_model';
@@ -34,6 +35,7 @@ const CSS_CELL_TYPE = 'nbgrader-CellType';
 const CSS_CELL_WIDGET = 'nbgrader-CellWidget';
 const CSS_CREATE_ASSIGNMENT_WIDGET = 'nbgrader-CreateAssignmentWidget';
 const CSS_LOCK_BUTTON = 'nbgrader-LockButton';
+const CSS_TYPE_HELP = 'nbgrader-CellTypeHelp';
 const CSS_MOD_ACTIVE = 'nbgrader-mod-active';
 const CSS_MOD_HIGHLIGHT = 'nbgrader-mod-highlight';
 const CSS_MOD_LOCKED = 'nbgrader-mod-locked';
@@ -383,6 +385,7 @@ class CellWidget extends Panel {
     return () => {
       onInputChanged();
       this._updateDisplayClass();
+      this._updateTypeHelp();
     }
   }
 
@@ -410,7 +413,7 @@ class CellWidget extends Panel {
     bodyElement.appendChild(fragment);
     this.node.appendChild(bodyElement);
     this._headerElement = headerElement;
-    this._lock = headerElement.getElementsByTagName('a')[0];
+    this._lock = headerElement.querySelector('.' + CSS_LOCK_BUTTON) as HTMLElement;
     this._gradeId = idElement;
     this._points = pointsElement;
     this._taskInput = taskElement.getElementsByTagName('select')[0];
@@ -432,12 +435,14 @@ class CellWidget extends Panel {
     element.className = CSS_CELL_HEADER;
     this._promptNode = document.createElement('div');
     element.appendChild(this._promptNode);
-    const lockElement = document.createElement('a');
+    const lockElement = document.createElement('span');
     lockElement.className = CSS_LOCK_BUTTON;
-    const listElement = document.createElement('li');
-    listElement.className = 'fa fa-lock';
-    listElement.title = 'Student changes will be overwritten';
-    lockElement.appendChild(listElement);
+    lockElement.setAttribute('role', 'img');
+    lockElement.setAttribute('aria-label', 'Locked: student changes will be overwritten');
+    lockElement.title = 'Locked: student changes will be overwritten';
+    const icon = document.createElement('i');
+    icon.className = 'fa fa-lock';
+    lockElement.appendChild(icon);
     element.appendChild(lockElement);
     return element;
   }
@@ -475,27 +480,33 @@ class CellWidget extends Panel {
     const select = document.createElement('select');
     const options = new Map<string, string>([
       ['', '-'],
-      ['manual', 'Manually graded answer'],
-      ['task', 'Manually graded task'],
-      ['solution', 'Autograded answer'],
-      ['tests', 'Autograded tests'],
-      ['readonly', 'Read-only']
+      ['manual', TYPE_LABELS['manual']],
+      ['task', TYPE_LABELS['task']],
+      ['solution', TYPE_LABELS['solution']],
+      ['tests', TYPE_LABELS['tests']],
+      ['readonly', TYPE_LABELS['readonly']]
     ]);
-    if (this.cellModel.type !== 'code') {
-      options.delete('solution');
-      options.delete('tests');
-    }
+    const codeOnly = ['solution', 'tests'];
     const fragment = document.createDocumentFragment();
     for (const optionEntry of options.entries()) {
       const option = document.createElement('option');
       option.value = optionEntry[0];
       option.innerHTML = optionEntry[1];
+      option.title = TYPE_HELP[optionEntry[0]];
+      if (this.cellModel.type !== 'code' && codeOnly.includes(optionEntry[0])) {
+        // shown, so that it is clear why it cannot be chosen
+        option.disabled = true;
+        option.innerHTML += ' (code cells only)';
+      }
       fragment.appendChild(option);
     }
     select.appendChild(fragment);
     const selectWrap = Styling.wrapSelect(select);
     label.appendChild(selectWrap);
     element.appendChild(label);
+    const help = document.createElement('div');
+    help.className = CSS_TYPE_HELP;
+    element.appendChild(help);
     return element;
   }
 
@@ -555,6 +566,14 @@ class CellWidget extends Panel {
 
   private _setTask(value: string): void {
     this._taskInput.value = value;
+    this._updateTypeHelp();
+  }
+
+  private _updateTypeHelp(): void {
+    const help = this.node.querySelector('.' + CSS_TYPE_HELP) as HTMLElement | null;
+    if (help) {
+      help.textContent = TYPE_HELP[this._taskInput.value] ?? '';
+    }
   }
 
   private _updateDisplayClass(): void {
@@ -598,7 +617,7 @@ class CellWidget extends Panel {
   private _promptNode: HTMLElement;
   private _headerElement: HTMLDivElement;
   private _click = new Signal<this, void>(this);
-  private _lock: HTMLAnchorElement;
+  private _lock: HTMLElement;
   private _gradeId: HTMLDivElement;
   private _points: HTMLDivElement;
   private _taskInput: HTMLSelectElement;
