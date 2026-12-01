@@ -19,24 +19,45 @@ class LimitOutput(NbGraderPreprocessor):
         help="maximum number of traceback lines (-1 means no limit)"
     ).tag(config=True)
 
+    max_stderr_lines = Integer(
+        100,
+        help=(
+            "maximum number of lines of output on stderr, counted separately from "
+            "stdout (-1 means no limit). At least one line of stderr is always kept, "
+            "because output on stderr can mean that a test failed."
+        )
+    ).tag(config=True)
+
     def _limit_stream_output(self, cell: NotebookNode) -> NotebookNode:
-        if self.max_lines == -1 or cell.cell_type != "code":
+        if cell.cell_type != "code":
             return cell
 
-        length = 0
+        limits = {
+            "stdout": self.max_lines,
+            "stderr": self.max_stderr_lines if self.max_stderr_lines == -1 else max(1, self.max_stderr_lines)
+        }
+        if all(limit == -1 for limit in limits.values()):
+            return cell
+
+        # stdout and stderr are limited separately, so that a lot of output on
+        # stdout can never hide the output on stderr
+        lengths = {"stdout": 0, "stderr": 0}
         new_outputs = []
         for output in cell.outputs:
             if output.output_type == 'stream':
-                if length == self.max_lines:
-                    continue
+                name = output.name if output.name in lengths else "stdout"
+                limit = limits[name]
+                if limit != -1:
+                    if lengths[name] == limit:
+                        continue
 
-                text = output.text.split("\n")
-                if (len(text) + length) > self.max_lines:
-                    text = text[:(self.max_lines - length - 1)]
-                    text.append("... Output truncated ...")
+                    text = output.text.split("\n")
+                    if (len(text) + lengths[name]) > limit:
+                        text = text[:(limit - lengths[name] - 1)]
+                        text.append("... Output truncated ...")
 
-                length += len(text)
-                output.text = "\n".join(text)
+                    lengths[name] += len(text)
+                    output.text = "\n".join(text)
 
             new_outputs.append(output)
 

@@ -280,11 +280,12 @@ so any direct API call can store negative, too-large or non-numeric values.
 - **Tests:** add API cases for each invalid input to the formgrader API tests
   (`nbgrader/tests/ui-tests` or a new tornado handler test).
 
-### 8. Make stderr handling configurable and stop dropping stderr
+### ~~8. Make stderr handling configurable and stop dropping stderr~~ (done, see ITEM_8.md)
 
 **Problem (verified).** Any `stderr` output gives 0 points
 ([utils.py:149](nbgrader/utils.py#L149)), including warnings, `tqdm` progress bars and
-`logging` output. `IgnorePattern.enabled` is defined but never checked. `LimitOutput` drops
+`logging` output. (Correction: `IgnorePattern` is opt-in, not broken: it needs both `pattern` and
+`enabled = True`; `enabled` is checked by `NbGraderPreprocessor.__call__`.) `LimitOutput` drops
 every stream after `max_lines`, stderr included
 ([limitoutput.py:31](nbgrader/preprocessors/limitoutput.py#L31)), so a failing test can pass
 if it prints a lot first.
@@ -293,9 +294,6 @@ if it prints a lot first.
 - Add `fail_on_stderr: bool = True` as a parameter of `determine_grade` and `has_failed`,
   exposed as a setting on `SaveAutoGrades` and `Validator`. When it is `False`, only
   `output_type == 'error'` counts as a failure.
-- `IgnorePattern.enabled`: changing it to actually turn the preprocessor off would break
-  setups that only set `pattern`. Instead, deprecate it: log a warning if it is set, and
-  update the help text.
 - `LimitOutput._limit_stream_output`: truncate only `stdout`. Always keep `stderr` streams,
   shortened to a few lines with a "… stderr truncated" marker if needed, so the failure
   signal survives.

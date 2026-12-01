@@ -100,6 +100,16 @@ class Validator(LoggingConfigurable):
         help="Warning to display when a cell passes (when invert=True)"
     ).tag(config=True)
 
+    fail_on_stderr = Bool(
+        True,
+        help=dedent(
+            """
+            Whether output on stderr counts as a failure. This should be the
+            same as SaveAutoGrades.fail_on_stderr.
+            """
+        )
+    ).tag(config=True)
+
     unparseable_output = Enum(
         ["full", "manual", "zero"],
         default_value="full",
@@ -139,12 +149,12 @@ class Validator(LoggingConfigurable):
             for output in cell.outputs:
                 if output.output_type == "error":
                     errors.append("\n".join(output.traceback))
-                if output.output_type == "stream" and output.name == "stderr":
+                if self.fail_on_stderr and output.output_type == "stream" and output.name == "stderr":
                     errors.append(output.text)
 
             if len(errors) == 0:
                 if utils.is_grade(cell):
-                    score, max_score = utils.determine_grade(cell, self.log, self.unparseable_output)
+                    score, max_score = utils.determine_grade(cell, self.log, self.unparseable_output, self.fail_on_stderr)
                     if score is not None and score < max_score:
                         errors.append("Partial credit; passed some but not all of the tests")
                 else:
@@ -279,18 +289,16 @@ class Validator(LoggingConfigurable):
 
             # if it's a grade cell, the check the grade
             if utils.is_grade(cell):
-                score, max_score = utils.determine_grade(cell, self.log, self.unparseable_output)
+                score, max_score = utils.determine_grade(cell, self.log, self.unparseable_output, self.fail_on_stderr)
 
                 # it's a markdown cell, so we can't do anything
                 if score is None:
                     pass
-                elif score < max_score or (max_score == 0 and utils.has_failed(cell)):
+                elif score < max_score or (max_score == 0 and utils.has_failed(cell, self.fail_on_stderr)):
                     failed.append(cell)
             elif self.validate_all and cell.cell_type == 'code':
-                for output in cell.outputs:
-                    if output.output_type == 'error' or output.output_type == "stream" and output.name == "stderr":
-                        failed.append(cell)
-                        break
+                if utils.has_failed(cell, self.fail_on_stderr):
+                    failed.append(cell)
 
         return failed
 
@@ -302,7 +310,7 @@ class Validator(LoggingConfigurable):
 
             # if it's a grade cell, the check the grade
             if utils.is_grade(cell):
-                score, max_score = utils.determine_grade(cell, self.log, self.unparseable_output)
+                score, max_score = utils.determine_grade(cell, self.log, self.unparseable_output, self.fail_on_stderr)
 
                 # it's a markdown cell, so we can't do anything
                 if score is None:

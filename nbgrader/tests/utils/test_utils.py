@@ -496,3 +496,17 @@ def test_determine_grade_unparseable_manual():
     assert utils.determine_grade(cell) == (5, 5)
     assert utils.determine_grade(cell, unparseable="manual") == (None, 5)
     assert utils.determine_grade(cell, unparseable="zero") == (0.0, 5)
+
+
+def test_stderr_output_and_fail_on_stderr():
+    cell = create_grade_cell('test', "code", "foo", 2)
+    cell.outputs = [new_output(output_type="stream", name="stderr", text="DeprecationWarning: x\n")]
+    assert utils.has_failed(cell)
+    assert not utils.has_failed(cell, fail_on_stderr=False)
+    assert utils.determine_grade(cell) == (0, 2)
+    assert utils.determine_grade(cell, fail_on_stderr=False) == (2, 2)
+
+    # errors always count
+    cell.outputs.append(new_output(output_type="error", ename="ValueError", evalue="", traceback=["x"]))
+    assert utils.has_failed(cell, fail_on_stderr=False)
+    assert utils.determine_grade(cell, fail_on_stderr=False) == (0, 2)

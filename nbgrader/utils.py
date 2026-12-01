@@ -78,12 +78,20 @@ def find_duplicate_cells(nb: NotebookNode) -> dict:
     return {grade_id: indices for grade_id, indices in groups.items() if len(indices) > 1}
 
 
-def has_failed(cell: NotebookNode) -> bool:
-    """Returns True if the cell contains an output indicative of an error"""
+def _is_failure_output(output: NotebookNode, fail_on_stderr: bool = True) -> bool:
+    if output.output_type == 'error':
+        return True
+    return fail_on_stderr and output.output_type == "stream" and output.name == "stderr"
+
+
+def has_failed(cell: NotebookNode, fail_on_stderr: bool = True) -> bool:
+    """Returns True if the cell contains an output indicative of an error.
+
+    Output on stderr counts as an error unless ``fail_on_stderr`` is False."""
     if not cell.cell_type == 'code':
         return False
     for output in cell.outputs:
-        if output.output_type == 'error' or output.output_type == "stream" and output.name == "stderr":
+        if _is_failure_output(output, fail_on_stderr):
             return True
     # Otherwise assume all is fine
     return False
@@ -187,7 +195,8 @@ def get_partial_grade(output, max_points, log=None, unparseable="full"):
     return max_points
 
 
-def determine_grade(cell: NotebookNode, log: Logger = None, unparseable: str = "full") -> Tuple[Optional[float], float]:
+def determine_grade(cell: NotebookNode, log: Logger = None, unparseable: str = "full",
+                    fail_on_stderr: bool = True) -> Tuple[Optional[float], float]:
     if not is_grade(cell):
         raise ValueError("cell is not a grade cell")
 
@@ -203,12 +212,13 @@ def determine_grade(cell: NotebookNode, log: Logger = None, unparseable: str = "
 
     elif cell.cell_type == 'code':
         # for code cells, we look at the output. There are three options:
-        # 1. output contains an error (no credit);
+        # 1. output contains an error, or output on stderr unless fail_on_stderr is
+        #    False (no credit);
         # 2. output is a value greater than 0 (partial credit);
         # 3. output is something else, or nothing (full credit).
         for output in cell.outputs:
             # option 1: error, return 0
-            if output.output_type == 'error' or output.output_type == "stream" and output.name == "stderr":
+            if _is_failure_output(output, fail_on_stderr):
                 return 0, max_points
             # if not error, then check for option 2, partial credit
             if output.output_type == 'execute_result':

@@ -276,3 +276,19 @@ class TestSaveAutoGrades(BaseTestPreprocessor):
         grade = gradebook.find_grade("foo", "test", "ps0", "bar")
         assert grade.auto_score == auto_score
         assert grade.needs_manual_grade == manual
+
+    @pytest.mark.parametrize("fail_on_stderr, auto_score", [(True, 0), (False, 1)])
+    def test_stderr_output(self, gradebook, resources, fail_on_stderr, auto_score):
+        """Does output on stderr (e.g. a warning) fail a test cell only if configured?"""
+        from traitlets.config import Config
+        saveautogrades = SaveAutoGrades(config=Config({"SaveAutoGrades": {"fail_on_stderr": fail_on_stderr}}))
+        cell = create_grade_cell("hello", "code", "foo", 1)
+        cell.metadata.nbgrader['checksum'] = compute_checksum(cell)
+        cell.outputs = [new_output('stream', name='stderr', text="UserWarning: slow\n")]
+        nb = new_notebook()
+        nb.cells.append(cell)
+        SaveCells().preprocess(nb, resources)
+        gradebook.add_submission("ps0", "bar")
+        saveautogrades.preprocess(nb, resources)
+
+        assert gradebook.find_grade("foo", "test", "ps0", "bar").auto_score == auto_score

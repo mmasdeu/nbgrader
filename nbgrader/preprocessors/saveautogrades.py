@@ -1,5 +1,5 @@
 from textwrap import dedent
-from traitlets import Enum
+from traitlets import Bool, Enum
 
 from .. import utils
 from ..api import Gradebook
@@ -11,6 +11,16 @@ from typing import Tuple
 
 class SaveAutoGrades(NbGraderPreprocessor):
     """Preprocessor for saving out the autograder grades into a database"""
+
+    fail_on_stderr = Bool(
+        True,
+        help=dedent(
+            """
+            Whether output on stderr (e.g. a warning, a progress bar or logging
+            output) gives a test cell no credit. If False, only errors do.
+            """
+        )
+    ).tag(config=True)
 
     unparseable_output = Enum(
         ["full", "manual", "zero"],
@@ -61,7 +71,7 @@ class SaveAutoGrades(NbGraderPreprocessor):
             self.student_id)
 
         # determine what the grade is
-        auto_score, _ = utils.determine_grade(cell, self.log, self.unparseable_output)
+        auto_score, _ = utils.determine_grade(cell, self.log, self.unparseable_output, self.fail_on_stderr)
         grade.auto_score = auto_score
 
         # if there was previously a manual grade, or if there is no autograder
