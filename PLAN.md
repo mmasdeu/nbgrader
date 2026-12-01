@@ -582,7 +582,7 @@ before the penalty. Only the export and feedback include it.
   "late, −X" label on the grading page header.
 - Depends on item 5, so the shown penalty is always up to date.
 
-### 24. Built-in helper for partial credit inside one cell
+### ~~24. Built-in helper for partial credit inside one cell~~ (done, see ITEM_24.md)
 
 **Implementation.**
 - New module `nbgrader/grading.py`:

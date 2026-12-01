@@ -231,7 +231,10 @@ def determine_grade(cell: NotebookNode, log: Logger = None, unparseable: str = "
             if _is_failure_output(output, fail_on_stderr):
                 return 0, max_points
             # if not error, then check for option 2, partial credit
-            if output.output_type == 'execute_result':
+            # (a score can also be displayed explicitly with the score MIME type,
+            # see nbgrader.grading)
+            if output.output_type == 'execute_result' or (
+                    output.output_type == 'display_data' and SCORE_MIME_TYPE in output.get('data', {})):
                 # is there a single result that can be cast to a float?
                 partial_grade = get_partial_grade(output, max_points, log, unparseable)
                 return partial_grade, max_points

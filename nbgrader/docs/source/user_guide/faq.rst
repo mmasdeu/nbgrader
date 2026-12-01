@@ -182,6 +182,45 @@ No, nbgrader only needs to be installed for the instructor. However, students
 may optionally install the Validate extension to verify that their submission
 passes all the test cases.
 
+How can an autograder tests cell give partial credit?
+-----------------------------------------------------
+By default a tests cell gets all of its points if it runs without an error, and
+none if it raises one (or writes to stderr). To give only part of the points,
+make the output of the cell a number between 0 and the points of the cell. The
+easiest way is the ``checks`` helper, which gives the fraction of the checks that
+passed, and prints which ones passed or failed (this report ends up in the
+feedback):
+
+.. code:: python
+
+   from nbgrader.grading import checks
+
+   with checks(4) as c:                       # the cell is worth 4 points
+       c.check("f(0) is 0", f(0) == 0)
+       c.check("f(1) is 2", f(1) == 2)
+       c.check("f(-1) is -2", f(-1) == -2, weight=2)    # worth twice as much
+
+Pass ``show_names=False`` to ``checks`` to hide the names of the checks from the
+report. Anything that outputs a number works as well, for example ending the cell
+with ``nbgrader.grading.partial_credit(1.5)`` or just ``1.5``. Booleans count too
+(``True`` is full credit, ``False`` none), and NumPy numbers are understood.
+
+Students' kernels may not have nbgrader installed. Since ``nbgrader/grading.py``
+only uses the standard library, you can copy it into the first (locked) cell of
+the assignment, or produce the score yourself: nbgrader reads it from an output
+with the MIME type ``application/vnd.nbgrader.score+json``, with the data
+``{"score": 1.5}``:
+
+.. code:: python
+
+   from IPython.display import display
+   display({"application/vnd.nbgrader.score+json": {"score": 1.5}, "text/plain": "1.5"}, raw=True)
+
+A value that is not a number (or is negative) is handled as set by the
+``SaveAutoGrades.unparseable_output`` option (and ``Validator.unparseable_output``):
+``'full'`` (the default for now) gives full credit, ``'zero'`` none, and ``'manual'``
+leaves the cell to be graded by hand.
+
 What should I do if validation or grading of a notebook fails with a "Timeout waiting for execute reply" error?
 ---------------------------------------------------------------------------------------------------------------
 This occurs because the validator or autograder is taking too long to validate or autograde your notebook. This
