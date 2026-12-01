@@ -23,9 +23,9 @@ import {
   NBGRADER_SCHEMA_VERSION,
   ToolData
 } from './create_assignment_model';
-import { randomCellId, renewDuplicateIds } from './ids';
+import { renewDuplicateIds, suggestId } from './ids';
 import { IIssue } from './lint';
-import { lintModel } from './lint_model';
+import { idCells, lintModel } from './lint_model';
 
 const CSS_CELL_HEADER = 'nbgrader-CellHeader';
 const CSS_CELL_ID = 'nbgrader-CellId';
@@ -353,7 +353,7 @@ class CellWidget extends Panel {
       else {
         const nbgraderData = CellModel.getNbgraderData(this.cellModel);
         if (nbgraderData?.data.grade_id == null) {
-          toolData.id = randomCellId();
+          toolData.id = this._suggestId(toolData.type);
         }
         else {
           toolData.id = nbgraderData.data.grade_id;
@@ -497,6 +497,15 @@ class CellWidget extends Panel {
     label.appendChild(selectWrap);
     element.appendChild(label);
     return element;
+  }
+
+  /**
+   * A readable id for this cell, from the heading above it and its type.
+   */
+  private _suggestId(type: string): string {
+    const cells = idCells(this._notebookPanel.model.cells);
+    const index = cells.findIndex((_, i) => this._notebookPanel.model.cells.get(i) === this.cellModel);
+    return suggestId(cells, index, type);
   }
 
   private _flashInvalid(input: HTMLInputElement): void {
@@ -765,7 +774,15 @@ class NotebookWidget extends Panel {
         existing.push(gradeId(cellModel));
       }
     }
-    const fresh = renewDuplicateIds(existing, added.map(gradeId));
+    // readable ids, from the heading above each cell and its type
+    const cells = idCells(this._notebookPanel.model.cells);
+    const indices = added.map(cellModel => Array.from(this._notebookPanel.model.cells).indexOf(cellModel));
+    const fresh = renewDuplicateIds(
+      existing,
+      added.map(gradeId),
+      (position, taken) => suggestId(
+        cells, indices[position], CellModel.getNbgraderData(added[position])?.getType(added[position].type) ?? '', taken)
+    );
     added.forEach((cellModel, i) => {
       const newId = fresh[i];
       if (newId !== null) {

@@ -4,7 +4,8 @@ import { ICellModel } from '@jupyterlab/cells';
 import { INotebookTracker, NotebookPanel } from '@jupyterlab/notebook';
 
 import { CellModel, ToolData } from './create_assignment_model';
-import { randomCellId } from './ids';
+import { suggestId } from './ids';
+import { idCells } from './lint_model';
 import { ITemplateCell, QuestionKind, questionTemplate, wrapHiddenTests, wrapSolution } from './snippets';
 
 export const COMMANDS_PLUGIN_ID = '@jupyter/nbgrader:create-assignment-commands';
@@ -25,11 +26,12 @@ function language(panel: NotebookPanel): string | null {
 }
 
 /** Set the nbgrader type of a cell, keeping its ID and points when it has them. */
-function setType(cell: ICellModel, type: ToolData['type'], points: number): void {
+function setType(panel: NotebookPanel, cell: ICellModel, type: ToolData['type'], points: number): void {
   const old = CellModel.getNbgraderData(cell);
   const data = new ToolData();
   data.type = type;
-  data.id = old?.getGradeId() || randomCellId();
+  const cells = Array.from(panel.model!.cells);
+  data.id = old?.getGradeId() || suggestId(idCells(cells), cells.indexOf(cell), type);
   data.points = old?.isGradable() ? old.getPoints() : points;
   CellModel.setNbgraderData(CellModel.newNbgraderData(data), cell);
 }
@@ -73,9 +75,9 @@ function wrapActiveCell(panel: NotebookPanel, hiddenTests: boolean): void {
   // a cell without nbgrader settings becomes the matching nbgrader cell
   if (!CellModel.getNbgraderData(model)) {
     if (hiddenTests) {
-      setType(model, 'tests', 1);
+      setType(panel, model, 'tests', 1);
     } else {
-      setType(model, model.type === 'code' ? 'solution' : 'manual', 1);
+      setType(panel, model, model.type === 'code' ? 'solution' : 'manual', 1);
     }
   }
 }
@@ -92,12 +94,18 @@ function addQuestion(panel: NotebookPanel, kind: QuestionKind): void {
       questions++;
     }
   }
-  const cells = questionTemplate(kind, questions + 1, language(panel)).map((template: ITemplateCell) => {
+  const templates = questionTemplate(kind, questions + 1, language(panel));
+  // lay the new cells out in a copy of the notebook, so that every new id is
+  // readable and different from the others
+  const simulated = idCells(model.cells);
+  simulated.splice(index, 0, ...templates.map(t => ({ cellType: t.cellType, source: t.source, gradeId: null as string | null })));
+  const cells = templates.map((template: ITemplateCell, i) => {
     let metadata: any = {};
     if (template.nbgraderType) {
       const data = new ToolData();
       data.type = template.nbgraderType;
-      data.id = randomCellId();
+      data.id = suggestId(simulated, index + i, template.nbgraderType);
+      simulated[index + i].gradeId = data.id;
       data.points = template.points ?? 0;
       metadata = { nbgrader: CellModel.newNbgraderData(data).toJson() };
     }

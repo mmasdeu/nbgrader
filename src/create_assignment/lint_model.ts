@@ -1,5 +1,8 @@
+import { ICellModel } from '@jupyterlab/cells';
 import { INotebookModel } from '@jupyterlab/notebook';
 
+import { CellModel } from './create_assignment_model';
+import { IIdCell } from './ids';
 import { IIssue, ILintCell, lintNotebook } from './lint';
 
 /**
@@ -15,4 +18,15 @@ export function lintModel(model: INotebookModel): IIssue[] {
     });
   }
   return lintNotebook(cells);
+}
+
+/**
+ * What the id suggestions need to know about the cells of a notebook.
+ */
+export function idCells(cells: Iterable<ICellModel>): IIdCell[] {
+  return Array.from(cells).map(cell => ({
+    cellType: cell.type,
+    source: cell.sharedModel.getSource(),
+    gradeId: CellModel.getNbgraderData(cell)?.data.grade_id || null
+  }));
 }

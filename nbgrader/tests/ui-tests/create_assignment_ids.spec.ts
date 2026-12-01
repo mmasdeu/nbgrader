@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-import { randomCellId, renewDuplicateIds } from '../../../src/create_assignment/ids';
+import {
+  IIdCell,
+  randomCellId,
+  renewDuplicateIds,
+  slugify,
+  suggestId
+} from '../../../src/create_assignment/ids';
 
 // These test the id logic only; they don't need a browser.
 
@@ -39,5 +45,65 @@ test.describe('create assignment ids', () => {
 
   test('a generated id never collides with an existing one', () => {
     expect(renewDuplicateIds(['a', 'new-1'], ['a'], gen)).toEqual(['new-2']);
+  });
+});
+
+const md = (source: string, gradeId: string | null = null): IIdCell => ({ cellType: 'markdown', source, gradeId });
+const code = (gradeId: string | null = null, source = 'x'): IIdCell => ({ cellType: 'code', source, gradeId });
+
+test.describe('readable ids', () => {
+  test('slugify', () => {
+    expect(slugify('Part A: Loops!')).toBe('part-a-loops');
+    expect(slugify('  Exercici 1 — càlcul  ')).toBe('exercici-1-calcul');
+    expect(slugify('!!!')).toBe('');
+    expect(slugify('a very long heading that goes on and on forever').length).toBeLessThanOrEqual(24);
+    expect(slugify('a very long heading that goes on and on forever')).not.toMatch(/-$/);
+  });
+
+  test('uses the nearest heading above the cell and the type', () => {
+    const cells = [md('# Intro'), md('## Loops\n\ntext'), code()];
+    expect(suggestId(cells, 2, 'solution')).toBe('loops-answer');
+    expect(suggestId(cells, 2, 'tests')).toBe('loops-tests');
+    expect(suggestId(cells, 2, 'task')).toBe('loops-task');
+    expect(suggestId(cells, 2, 'manual')).toBe('loops-answer');
+  });
+
+  test('the last heading of the nearest markdown cell wins', () => {
+    expect(suggestId([md('# A\ntext\n## B'), code()], 1, 'tests')).toBe('b-tests');
+  });
+
+  test('headings below the cell, and in code cells, are ignored', () => {
+    const cells = [code(null, '# not a heading'), code(), md('# Later')];
+    expect(suggestId(cells, 1, 'tests')).toBe('q1-tests');
+  });
+
+  test('without a heading it falls back to q<n>', () => {
+    const cells = [code('a'), code('b'), code()];
+    expect(suggestId(cells, 2, 'tests')).toBe('q3-tests');
+    expect(suggestId([code()], 0, 'solution')).toBe('q1-answer');
+  });
+
+  test('a number is added when the id is taken', () => {
+    const cells = [md('# Loops'), code('loops-tests'), code('loops-tests-2'), code()];
+    expect(suggestId(cells, 3, 'tests')).toBe('loops-tests-3');
+    expect(suggestId([md('# Loops'), code()], 1, 'tests', ['loops-tests'])).toBe('loops-tests-2');
+  });
+
+  test('the cell itself does not count as taking its own id', () => {
+    const cells = [md('# Loops'), code('loops-tests')];
+    expect(suggestId(cells, 1, 'tests')).toBe('loops-tests');
+  });
+
+  test('unknown types get no suffix', () => {
+    expect(suggestId([md('# Loops'), code()], 1, '')).toBe('loops');
+  });
+
+  test('a copied cell gets a readable id', () => {
+    // the pasted copy (index 2) has the id of the original
+    const cells = [md('# Loops'), code('loops-tests'), code('loops-tests')];
+    const fresh = renewDuplicateIds(['loops-tests'], ['loops-tests'], (_, taken) =>
+      suggestId(cells, 2, 'tests', taken)
+    );
+    expect(fresh).toEqual(['loops-tests-2']);
   });
 });

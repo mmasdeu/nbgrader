@@ -432,7 +432,7 @@ a copied `[n]:` prompt. On long notebooks you have to scroll two lists side by s
     settings with `CellModel.setNbgraderData`.
 - Use the kernel language to choose comment markers (`#` vs `//`); fall back to `#`.
 
-### 14. Readable default cell IDs
+### ~~14. Readable default cell IDs~~ (done, see ITEM_14.md)
 
 **Problem.** New IDs are `cell-` plus 16 random hex characters
 ([create_assignment_extension.ts:348](src/create_assignment/create_assignment_extension.ts#L348)).
