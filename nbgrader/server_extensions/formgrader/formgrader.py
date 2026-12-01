@@ -4,7 +4,7 @@ import os
 from textwrap import dedent
 
 from nbconvert.exporters import HTMLExporter
-from traitlets import Bool, default
+from traitlets import Bool, Unicode, default
 from tornado import web
 from jinja2 import Environment, FileSystemLoader
 from jupyter_server.utils import url_path_join as ujoin
@@ -17,6 +17,14 @@ class FormgradeExtension(NbGrader):
 
     name = u'formgrade'
     description = u'Grade a notebook using an HTML form'
+
+    notebook_template = Unicode(
+        "",
+        help=(
+            "Path of a notebook that the 'Add notebook' button can use as a template "
+            "(the 'custom' template) when adding a notebook to an assignment."
+        )
+    ).tag(config=True)
 
     debug = Bool(
         True,

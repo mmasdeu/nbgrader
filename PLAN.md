@@ -516,7 +516,7 @@ says which step is next or why an action isn't available.
   - give unavailable actions a disabled state with a tooltip explaining why.
 - Update `nbgrader/tests/ui-tests` for the new controls.
 
-### 19. "Add notebook" from the assignment row
+### ~~19. "Add notebook" from the assignment row~~ (done, see ITEM_19.md)
 
 **Implementation.**
 - New endpoint `POST /formgrader/api/assignment/<id>/notebook` with `{name, template}`. It

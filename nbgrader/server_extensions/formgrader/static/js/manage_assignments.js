@@ -119,6 +119,18 @@ var AssignmentUI = Backbone.View.extend({
         }
         this.$next_step.attr("data-order", ASSIGNMENT_STAGES.indexOf(stage));
         this.$next_step.append($("<span/>").addClass("label label-default stage").text(stage));
+        // new notebooks can be added until the assignment is released
+        if (stage === "draft" || stage === "generated") {
+            this.$next_step.append(" ").append($("<a/>")
+                .addClass("btn btn-xs btn-default add-notebook")
+                .attr("href", "#")
+                .attr("title", "Add a new notebook to this assignment")
+                .text("+ notebook")
+                .click(_.bind(function (event) {
+                    event.preventDefault();
+                    this.addNotebook();
+                }, this)));
+        }
         var next = NEXT_STEPS[this.model.get("next_step")];
         if (next === undefined) {
             return;
@@ -137,6 +149,31 @@ var AssignmentUI = Backbone.View.extend({
             button.attr("href", base_url + "/formgrader/" + next.page + "/" + this.model.get("name"));
         }
         this.$next_step.append(" ").append(button);
+    },
+
+    // create a new notebook in the source folder of the assignment
+    addNotebook: function () {
+        var name = window.prompt("Name of the new notebook (letters, numbers, - and _):", "problem1");
+        if (name === null || name.trim() === "") {
+            return;
+        }
+        var template = window.confirm(
+            "Start from the example notebook (one cell of each kind)?\n\n" +
+            "OK: example notebook\nCancel: empty notebook") ? "starter" : "blank";
+        var assignment = this.model.get("name");
+        $.ajax({
+            type: "POST",
+            url: base_url + "/formgrader/api/assignment/" + encodeURIComponent(assignment) + "/notebook",
+            contentType: "application/json",
+            data: JSON.stringify({"name": name.trim(), "template": template})
+        }).done(function (response) {
+            response = typeof response === "string" ? JSON.parse(response) : response;
+            var body = $("<p/>").text("Created " + response["path"] + ". ")
+                .append($("<a/>").text("Open it").map(linkTo("notebook", url_prefix + "/" + response["path"])));
+            createModal("success-modal", "Notebook created", body);
+        }).fail(function (xhr) {
+            createModal("error-modal", "Error", "The notebook could not be created: " + (xhr.statusText || "error"));
+        });
     },
 
     // text for the icon buttons, which have none

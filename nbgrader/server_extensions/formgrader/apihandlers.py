@@ -2,6 +2,8 @@ import json
 import math
 import os
 
+import nbformat
+
 from typing import Any, Optional, Tuple
 
 from tornado import web
@@ -11,6 +13,7 @@ from ... import utils
 from ...api import MissingEntry
 from ...metadata_update import upgraded_metadata
 from ...preview import preview_html
+from ...starter import TEMPLATES
 from ...latepenalty import get_late_penalty_plugin, update_late_penalty
 
 
@@ -255,6 +258,46 @@ class UpdateNotebookMetadataHandler(BaseApiHandler):
             self.write(json.dumps({"success": True, "metadata": metadata}))
 
 
+class AddNotebookHandler(BaseApiHandler):
+    @web.authenticated
+    @check_xsrf
+    @check_notebook_dir
+    def post(self, assignment_id):
+        """Create a new notebook in the source directory of an assignment, from
+        a template: ``blank``, ``starter`` (an example of each kind of cell), or
+        ``custom`` (the file set in ``FormgradeExtension.notebook_template``)."""
+        data = self.get_json_body()
+        if not isinstance(data, dict):
+            raise web.HTTPError(400, reason="Expected a JSON object with a 'name'")
+        name = str(data.get("name", "")).strip()
+        if name.endswith(".ipynb"):
+            name = name[:-len(".ipynb")]
+        if not utils.is_valid_assignment_name(name):
+            raise web.HTTPError(
+                400, reason="Invalid notebook name: use only letters, numbers, hyphens and underscores")
+        template = data.get("template", "starter")
+
+        sourcedir = os.path.abspath(
+            self.coursedir.format_path(self.coursedir.source_directory, '.', assignment_id))
+        if not os.path.isdir(sourcedir):
+            raise web.HTTPError(404, reason="No such assignment")
+        path = os.path.join(sourcedir, name + ".ipynb")
+        if os.path.exists(path):
+            raise web.HTTPError(409, reason="The notebook '{}.ipynb' already exists".format(name))
+
+        if template == "custom":
+            custom = self.settings['nbgrader_formgrader'].notebook_template
+            if not custom or not os.path.isfile(custom):
+                raise web.HTTPError(400, reason="No notebook template is configured")
+            nb = nbformat.read(custom, as_version=4)
+        elif template in TEMPLATES:
+            nb = TEMPLATES[template]()
+        else:
+            raise web.HTTPError(400, reason="Unknown template '{}'".format(template))
+        nbformat.write(nb, path)
+        self.write(json.dumps({"success": True, "path": os.path.relpath(path, self.coursedir.root)}))
+
+
 class NotebookCollectionHandler(BaseApiHandler):
     @web.authenticated
     @check_xsrf
@@ -423,6 +466,7 @@ default_handlers = [
     (r"/formgrader/api/assignments", AssignmentCollectionHandler),
     (r"/formgrader/api/preview_student_version", PreviewStudentVersionHandler),
     (r"/formgrader/api/update_notebook_metadata", UpdateNotebookMetadataHandler),
+    (r"/formgrader/api/assignment/([^/]+)/notebook", AddNotebookHandler),
     (r"/formgrader/api/assignment/([^/]+)", AssignmentHandler),
     (r"/formgrader/api/assignment/([^/]+)/assign", AssignHandler),
     (r"/formgrader/api/assignment/([^/]+)/unrelease", UnReleaseHandler),
