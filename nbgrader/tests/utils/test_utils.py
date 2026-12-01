@@ -149,10 +149,9 @@ def test_get_partial_grade():
     test_data = { "data": { "text/plain": [ "'this is a string'" ] } }
     assert utils.get_partial_grade(test_data,2.0) == 2.0
 
-    # test returning too many points
+    # test returning too many points: capped to the maximum
     test_data = { "data": { "text/plain": [ "2.0" ] } }
-    with pytest.raises(ValueError):
-        utils.get_partial_grade(test_data, 1.0)
+    assert utils.get_partial_grade(test_data, 1.0) == 1.0
 
     test_data = { "fake_key": 4 }
     with pytest.raises(KeyError):
@@ -183,8 +182,7 @@ def test_determine_grade_code_partial_credit():
         execution_count=1,
         data=test_data)
         ]
-    with pytest.raises(ValueError):
-        utils.determine_grade(cell)
+    assert utils.determine_grade(cell) == (5, 5)
 
     # returns max_points if output is a list
     cell.outputs = []
@@ -444,3 +442,57 @@ def test_get_username():
     assert utils.get_username() == os.environ["USER"]
     # Can't test get_username's support for JUPYTERHUB_USER, as
     # this would require actually running the tests as 'jovyan'.
+
+
+def _partial(text, max_points=2.0, unparseable="full"):
+    data = {"data": {"text/plain": text}}
+    return utils.get_partial_grade(data, max_points, unparseable=unparseable)
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("True", 2.0),
+    ("False", 0.0),
+    ("np.True_", None),
+    ("np.float64(0.5)", 0.5),
+    ("np.float32(1.5)", 1.5),
+    ("np.int64(2)", 2.0),
+    ("np.bool_(True)", 2.0),
+    ("np.bool_(False)", 0.0),
+    ("  1.25\n", 1.25),
+    ("inf", 2.0),
+    ("1e9", 2.0),
+])
+def test_get_partial_grade_readable(text, expected):
+    if expected is None:
+        # np.True_ is not a documented form: handled as unreadable
+        assert _partial(text, unparseable="manual") is None
+    else:
+        assert _partial(text, unparseable="manual") == expected
+
+
+@pytest.mark.parametrize("text", ["-1", "nan", "-inf", "'a string'", "None", "[1, 2]", "np.float64(abc)"])
+def test_get_partial_grade_unparseable(text):
+    assert _partial(text, unparseable="full") == 2.0
+    assert _partial(text, unparseable="zero") == 0.0
+    assert _partial(text, unparseable="manual") is None
+
+
+def test_get_partial_grade_score_mime_type():
+    mime = utils.SCORE_MIME_TYPE
+    assert utils.get_partial_grade({"data": {mime: {"score": 1.5}}}, 2.0) == 1.5
+    assert utils.get_partial_grade({"data": {mime: 1}}, 2.0) == 1.0
+    assert utils.get_partial_grade({"data": {mime: '{"score": 0.5}'}}, 2.0) == 0.5
+    # it wins over the text representation
+    assert utils.get_partial_grade({"data": {mime: {"score": 1.0}, "text/plain": "np.float64(2)"}}, 2.0) == 1.0
+    # an unusable score follows the unparseable setting; no text/plain is needed
+    assert utils.get_partial_grade({"data": {mime: {"score": "x"}}}, 2.0, unparseable="manual") is None
+    assert utils.get_partial_grade({"data": {mime: {"score": 5}}}, 2.0) == 2.0
+
+
+def test_determine_grade_unparseable_manual():
+    cell = create_grade_cell('test', "code", "foo", 5)
+    cell.outputs = [new_output(output_type="execute_result", execution_count=1,
+                               data={"text/plain": "'oops'"})]
+    assert utils.determine_grade(cell) == (5, 5)
+    assert utils.determine_grade(cell, unparseable="manual") == (None, 5)
+    assert utils.determine_grade(cell, unparseable="zero") == (0.0, 5)

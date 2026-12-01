@@ -226,7 +226,7 @@ instead of 0.
     gradebook, export, and expect a score of 0.
   - The same scenario in `test_nbgrader_generate_feedback.py`, checking the feedback total.
 
-### 6. Make partial-credit parsing strict and predictable
+### ~~6. Make partial-credit parsing strict and predictable~~ (done, see ITEM_6.md)
 
 **Problem (verified).** `get_partial_grade` ([utils.py:75](nbgrader/utils.py#L75)) runs
 `float()` on `text/plain` and gives **full marks** when that fails. On a 2-point test cell:

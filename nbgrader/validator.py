@@ -2,7 +2,7 @@ import sys
 import os
 
 from traitlets.config import LoggingConfigurable
-from traitlets import List, Unicode, Integer, Bool
+from traitlets import List, Unicode, Integer, Bool, Enum
 from nbformat import current_nbformat, read as read_nb
 from textwrap import fill, dedent
 from nbconvert.filters import ansi2html, strip_ansi
@@ -100,6 +100,17 @@ class Validator(LoggingConfigurable):
         help="Warning to display when a cell passes (when invert=True)"
     ).tag(config=True)
 
+    unparseable_output = Enum(
+        ["full", "manual", "zero"],
+        default_value="full",
+        help=dedent(
+            """
+            What to do when a test cell outputs a value that cannot be used as
+            a score. This should be the same as SaveAutoGrades.unparseable_output.
+            """
+        )
+    ).tag(config=True)
+
     validate_all = Bool(
         False,
         help="Validate all cells, not just the graded tests cells."
@@ -133,8 +144,8 @@ class Validator(LoggingConfigurable):
 
             if len(errors) == 0:
                 if utils.is_grade(cell):
-                    score, max_score = utils.determine_grade(cell, self.log)
-                    if (score < max_score):
+                    score, max_score = utils.determine_grade(cell, self.log, self.unparseable_output)
+                    if score is not None and score < max_score:
                         errors.append("Partial credit; passed some but not all of the tests")
                 else:
                     errors.append("You did not provide a response.")
@@ -268,7 +279,7 @@ class Validator(LoggingConfigurable):
 
             # if it's a grade cell, the check the grade
             if utils.is_grade(cell):
-                score, max_score = utils.determine_grade(cell, self.log)
+                score, max_score = utils.determine_grade(cell, self.log, self.unparseable_output)
 
                 # it's a markdown cell, so we can't do anything
                 if score is None:
@@ -291,7 +302,7 @@ class Validator(LoggingConfigurable):
 
             # if it's a grade cell, the check the grade
             if utils.is_grade(cell):
-                score, max_score = utils.determine_grade(cell, self.log)
+                score, max_score = utils.determine_grade(cell, self.log, self.unparseable_output)
 
                 # it's a markdown cell, so we can't do anything
                 if score is None:

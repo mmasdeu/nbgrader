@@ -1,5 +1,8 @@
 import os
 import io
+import re
+import json
+import math
 import hashlib
 import dateutil.parser
 import glob
@@ -86,59 +89,105 @@ def has_failed(cell: NotebookNode) -> bool:
     return False
 
 
-def get_partial_grade(output, max_points, log=None):
-    """
-    Calculates partial grade for a cell, based on contents of
-    output["data"]["text/plain"]. Returns a value between 0
-    and max_points. Returns max_points (and a warning) for edge cases.
-    """
+#: MIME type that a test cell can output to give an explicit score, as
+#: ``{"score": 1.5}`` (or just a number). This does not depend on how the
+#: kernel displays numbers.
+SCORE_MIME_TYPE = "application/vnd.nbgrader.score+json"
+
+_NUMPY_SCALAR = re.compile(r"np\.\w+\((.*)\)")
+
+
+def _read_score(data: dict, max_points: float) -> Optional[float]:
+    """Reads the score out of the data of an ``execute_result`` output.
+    Returns None if the output is not a (single) readable number. Raises a
+    ``KeyError`` if there is no data to read."""
+    if SCORE_MIME_TYPE in data:
+        value = data[SCORE_MIME_TYPE]
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                return None
+        if isinstance(value, dict):
+            value = value.get("score", None)
+        if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+            return None
+        try:
+            return float(value)
+        except ValueError:
+            return None
+
     # check that output["data"]["text/plain"] exists
-    if not output["data"]["text/plain"]:
+    if not data["text/plain"]:
         raise KeyError("output ['data']['text/plain'] does not exist")
-    grade = output["data"]["text/plain"]
-    # For partial credit, expecting grade to be a value between 0
-    # and max_points
+    grade = data["text/plain"]
     # A valid value for key output["data"]["text/plain"] can be a
-    # list or a string, so handle the string case
-    if (isinstance(grade,list)):
-        # grade is a list
-        if (len(grade)>1):
-            if log:
-                warning_msg = """Cell output is {}, which is a list. For autograder tests, expecting output to indicate
-                partial credit and be single value between 0.0 and max_points.
-                Currently treating other output as full credit, but future
-                releases may treat as error.""".format(grade)
-                log.warning(warning_msg)
-            return max_points
-        # if a single value in list, set grade to that value
+    # list or a string, so handle both
+    if isinstance(grade, (list, tuple)):
+        if len(grade) != 1:
+            return None
         grade = grade[0]
+    text = str(grade).strip()
+
+    # a boolean, e.g. the result of a comparison
+    if text == "True":
+        return max_points
+    if text == "False":
+        return 0.0
+
+    # NumPy >= 2 shows scalars as e.g. "np.float64(0.5)"
+    match = _NUMPY_SCALAR.fullmatch(text)
+    if match:
+        text = match.group(1).strip()
+        if text == "True":
+            return max_points
+        if text == "False":
+            return 0.0
     try:
-        # now that we have a single values for grade, can we
-        # convert to a float?
-        grade = float(grade)
+        return float(text)
     except ValueError:
-        if log:
-            warning_msg = """Cell output is {}, which cannot be converted to
-            a float. For
-            autograder tests, expecting output to indicate
-            partial credit and be single value between 0.0 and max_points.
-            Currently treating other output as full credit, but future releases
-            may treat as error.""".format(grade)
-            log.warning(warning_msg)
-        return max_points
-    if (grade >= 0.0):
-        if (grade > max_points):
-            raise ValueError("partial credit cannot be greater than maximum points for cell")
-        return grade
-    else:
-        if log:
-            warning_msg = """Cell output is {}, which is less than 0.0.
-            This is strange.""".format(grade)
-            log.warning(warning_msg)
-        return max_points
+        return None
 
 
-def determine_grade(cell: NotebookNode, log: Logger = None) -> Tuple[Optional[float], float]:
+def get_partial_grade(output, max_points, log=None, unparseable="full"):
+    """
+    Calculates partial grade for a cell, based on the contents of the output
+    (see :data:`SCORE_MIME_TYPE`, or output["data"]["text/plain"]). Returns a
+    value between 0 and max_points.
+
+    ``True`` gives full credit and ``False`` none (also as NumPy booleans). A value above max_points is
+    capped to max_points (with a warning).
+
+    If the output cannot be read as a score (not a number, negative, NaN, ...),
+    the result depends on ``unparseable``: "full" gives max_points, "zero" gives 0
+    and "manual" returns None, which asks for a manual grade.
+    """
+    score = _read_score(output["data"], max_points)
+
+    if score is not None and not math.isnan(score) and score >= 0.0:
+        if score > max_points:
+            if log:
+                log.warning(
+                    "Cell output is %s, which is more than the %s points of the cell. "
+                    "Giving the maximum.", score, max_points)
+            return max_points
+        return score
+
+    if log:
+        log.warning(
+            "Cell output %s cannot be used as a score: for autograder tests, expecting the "
+            "output to be a single number between 0.0 and max_points (or True/False). "
+            "Handled as configured by `unparseable_output` (currently '%s'; the default "
+            "'full' will change to 'manual' in a future release).",
+            output["data"].get("text/plain"), unparseable)
+    if unparseable == "zero":
+        return 0.0
+    if unparseable == "manual":
+        return None
+    return max_points
+
+
+def determine_grade(cell: NotebookNode, log: Logger = None, unparseable: str = "full") -> Tuple[Optional[float], float]:
     if not is_grade(cell):
         raise ValueError("cell is not a grade cell")
 
@@ -164,7 +213,7 @@ def determine_grade(cell: NotebookNode, log: Logger = None) -> Tuple[Optional[fl
             # if not error, then check for option 2, partial credit
             if output.output_type == 'execute_result':
                 # is there a single result that can be cast to a float?
-                partial_grade = get_partial_grade(output, max_points, log)
+                partial_grade = get_partial_grade(output, max_points, log, unparseable)
                 return partial_grade, max_points
 
         # otherwise, assume all fine and return all the points

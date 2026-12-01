@@ -248,3 +248,31 @@ class TestSaveAutoGrades(BaseTestPreprocessor):
         assert not gradebook.find_grade("foo", "test", "ps0", "bar").needs_manual_grade
         assert not gradebook.find_submission_notebook("test", "ps0", "bar").flagged
         assert 'nbgrader_duplicates' not in nb.cells[0].metadata
+
+    @pytest.mark.parametrize("text, setting, auto_score, manual", [
+        ("np.float64(0.5)", "full", 0.5, False),
+        ("False", "full", 0, False),
+        ("True", "full", 2, False),
+        ("inf", "full", 2, False),
+        ("'oops'", "full", 2, False),
+        ("'oops'", "zero", 0, False),
+        ("'oops'", "manual", None, True),
+        ("-1", "manual", None, True),
+    ])
+    def test_partial_credit_output(self, gradebook, resources, text, setting, auto_score, manual):
+        """Are unusual test outputs graded as configured?"""
+        from traitlets.config import Config
+        savecells = SaveCells()
+        saveautogrades = SaveAutoGrades(config=Config({"SaveAutoGrades": {"unparseable_output": setting}}))
+        cell = create_grade_cell("hello", "code", "foo", 2)
+        cell.metadata.nbgrader['checksum'] = compute_checksum(cell)
+        cell.outputs = [new_output('execute_result', execution_count=1, data={"text/plain": text})]
+        nb = new_notebook()
+        nb.cells.append(cell)
+        savecells.preprocess(nb, resources)
+        gradebook.add_submission("ps0", "bar")
+        saveautogrades.preprocess(nb, resources)
+
+        grade = gradebook.find_grade("foo", "test", "ps0", "bar")
+        assert grade.auto_score == auto_score
+        assert grade.needs_manual_grade == manual

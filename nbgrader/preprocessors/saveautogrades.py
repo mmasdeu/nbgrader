@@ -1,3 +1,6 @@
+from textwrap import dedent
+from traitlets import Enum
+
 from .. import utils
 from ..api import Gradebook
 from . import NbGraderPreprocessor
@@ -8,6 +11,22 @@ from typing import Tuple
 
 class SaveAutoGrades(NbGraderPreprocessor):
     """Preprocessor for saving out the autograder grades into a database"""
+
+    unparseable_output = Enum(
+        ["full", "manual", "zero"],
+        default_value="full",
+        help=dedent(
+            """
+            What to do when a test cell outputs a value that cannot be used as a
+            score (it is not a single number between 0 and the points of the
+            cell, or True/False):
+                'full': give the cell full credit (the current default, which will
+                    change to 'manual' in a future release);
+                'manual': give no automatic score and ask for a manual grade;
+                'zero': give no credit.
+            """
+        )
+    ).tag(config=True)
 
     def preprocess(self, nb: NotebookNode, resources: ResourcesDict) -> Tuple[NotebookNode, ResourcesDict]:
         # pull information from the resources
@@ -42,7 +61,7 @@ class SaveAutoGrades(NbGraderPreprocessor):
             self.student_id)
 
         # determine what the grade is
-        auto_score, _ = utils.determine_grade(cell, self.log)
+        auto_score, _ = utils.determine_grade(cell, self.log, self.unparseable_output)
         grade.auto_score = auto_score
 
         # if there was previously a manual grade, or if there is no autograder
