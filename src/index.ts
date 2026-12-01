@@ -15,6 +15,7 @@ import { FormgraderWidget } from "./formgrader/index";
 import { CourseListWidget } from "./course_list/index";
 import { CreateAssignmentWidget } from "./create_assignment/index";
 import { ButtonExtension } from "./validate_assignment/index";
+import { pasteGuardExtension } from "./paste_guard/index";
 
 /**
  * The plugin IDs
@@ -427,5 +428,6 @@ export default [
   assignmentListExtension,
   courseListExtension,
   createAssignmentExtension,
-  validateAssignmentExtension
+  validateAssignmentExtension,
+  pasteGuardExtension
 ]

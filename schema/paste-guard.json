@@ -1,0 +1,14 @@
+{
+  "title": "Nbgrader -> Paste guard",
+  "description": "Options of the paste guard, which turns copy-pasted nbgrader cells in student notebooks into ordinary cells.",
+  "properties": {
+    "enabled": {
+      "type": "boolean",
+      "title": "Enable the paste guard",
+      "description": "When a student copies and pastes a graded cell of a released assignment, make the copy an ordinary cell, so that it is not graded in place of the original.",
+      "default": true
+    }
+  },
+  "additionalProperties": false,
+  "type": "object"
+}

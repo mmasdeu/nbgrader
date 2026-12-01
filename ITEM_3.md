@@ -38,8 +38,7 @@ nothing in the formgrader, and the student's Validate button failed with a gener
 
 ## Not verified / not done
 
-- The `.ts` change was not compiled or tried in JupyterLab: there is no Node toolchain in
-  this environment. It follows the existing branches of the dialog; please build with
-  `jlpm build` and check it by hand.
+- The `.ts` change type-checks (`tsc --noEmit`), but the dialog was not tried in a running
+  JupyterLab. It follows the existing branches of the dialog.
 - If an instructor turns on nbconvert's `ClearMetadataPreprocessor` in the autograde list,
   it could remove the marker. It is disabled by default, and nothing was changed for it.

@@ -152,7 +152,7 @@ nothing. The student's Validate button doesn't check for copies either.
   - `test_saveautogrades.py`: the marker sets the flag, the comment and manual grading.
   - `test_nbgrader_validate.py`: the `duplicated` result.
 
-### 4. Turn pasted copies into ordinary cells in the student's JupyterLab
+### ~~4. Turn pasted copies into ordinary cells in the student's JupyterLab~~ (done, see ITEM_4.md)
 
 **Problem (from reading the code; check in JupyterLab).** A pasted copy keeps
 `deletable: false` and `editable: false`, which `LockCells` adds to released notebooks
