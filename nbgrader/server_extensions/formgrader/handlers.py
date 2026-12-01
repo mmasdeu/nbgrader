@@ -149,6 +149,7 @@ class SubmissionHandler(BaseHandler):
             'student': student_id,
             'last_name': submission.student.last_name,
             'first_name': submission.student.first_name,
+            'late_submission_penalty': submission.late_submission_penalty or 0.0,
             'notebook_path': self.url_prefix + '/' + relative_path
         }
 

@@ -46,6 +46,25 @@ var createModal = function (id, title, body, footer) {
     return modal;
 };
 
+// Show the score of a submission in a table cell: "score / max", or, when the
+// submission is late and has a penalty, "final / max" with a label that says
+// how much was subtracted (the model has "score", "late_submission_penalty" and
+// "final_score", see NbGraderAPI).
+var renderScore = function ($cell, model) {
+    var score = roundToPrecision(model.get("score"), 2);
+    var max_score = roundToPrecision(model.get("max_score"), 2);
+    var penalty = roundToPrecision(model.get("late_submission_penalty") || 0, 2);
+    var final_score = penalty > 0 ? roundToPrecision(model.get("final_score"), 2) : score;
+    $cell.attr("data-order", max_score === 0 ? 0.0 : final_score / max_score);
+    $cell.text(final_score + " / " + max_score);
+    if (penalty > 0) {
+        $cell.append(" ").append($("<span/>")
+            .addClass("label label-warning late-penalty")
+            .attr("title", score + " \u2212 " + penalty + " (late) = " + final_score)
+            .text("late \u2212" + penalty));
+    }
+};
+
 var roundPoints = function (x) {
     return Math.round(x * 100) / 100;
 };

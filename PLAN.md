@@ -568,7 +568,7 @@ says which step is next or why an action isn't available.
   `inspect.signature`, so custom plugins keep working.
 - Document the new options in `nbgrader/docs/source/plugins/late-plugin.rst`.
 
-### 23. Show late penalties in the formgrader
+### ~~23. Show late penalties in the formgrader~~ (done, see ITEM_23.md)
 
 **Problem.** `Student.score`, the gradebook pages and the submission lists show scores
 before the penalty. Only the export and feedback include it.

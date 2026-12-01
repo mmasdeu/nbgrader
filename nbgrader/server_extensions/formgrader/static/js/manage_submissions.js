@@ -95,12 +95,7 @@ var SubmissionUI = Backbone.View.extend({
         if (this.model.get("autograded")) {
             var score = roundToPrecision(this.model.get("score"), 2);
             var max_score = roundToPrecision(this.model.get("max_score"), 2);
-            if (max_score === 0) {
-                this.$score.attr("data-order", 0.0);
-            } else {
-                this.$score.attr("data-order", score / max_score);
-            }
-            this.$score.text(score + " / " + max_score);
+            renderScore(this.$score, this.model);
         } else {
             this.$score.attr("data-order", 0.0);
         }

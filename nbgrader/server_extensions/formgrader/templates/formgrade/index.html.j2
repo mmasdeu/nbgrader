@@ -31,6 +31,9 @@
         <h4 class="panel-title">
           <span>{{ resources.notebook_id }}</span>
           <span class="pull-right">Submission {{ resources.index + 1 }} / {{ resources.total }}</span>
+          {%- if resources.late_submission_penalty %}
+          <span class="label label-warning late-penalty" title="This submission is late: its penalty is subtracted from the total score">late, &minus;{{ resources.late_submission_penalty | float | round(2) }}</span>
+          {%- endif %}
         </h4>
       </div>
       <div class="panel-body">

@@ -359,7 +359,8 @@ class TestNbGraderAPI(BaseTestApp):
             "id", "name", "student", "last_name", "first_name", "score",
             "max_score", "code_score", "max_code_score", "written_score",
             "max_written_score", "task_score", "max_task_score", "needs_manual_grade", "autograded",
-            "timestamp", "submitted", "display_timestamp"])
+            "timestamp", "submitted", "display_timestamp",
+            "late_submission_penalty", "final_score"])
 
         default = {
             "id": None,
@@ -379,6 +380,8 @@ class TestNbGraderAPI(BaseTestApp):
             "autograded": False,
             "timestamp": None,
             "display_timestamp": None,
+            "late_submission_penalty": 0.0,
+            "final_score": 0.0,
             "submitted": False
         }
 
@@ -409,6 +412,7 @@ class TestNbGraderAPI(BaseTestApp):
         target["code_score"] = 2
         target["max_code_score"] = 5
         target["score"] = 2
+        target["final_score"] = 2
         target["max_score"] = 7
         target["written_score"] = 0
         target["max_written_score"] = 2
@@ -420,7 +424,8 @@ class TestNbGraderAPI(BaseTestApp):
             "id", "name", "student", "last_name", "first_name", "score",
             "max_score", "code_score", "max_code_score", "written_score",
             "max_written_score", "task_score", "max_task_score", "needs_manual_grade", "autograded",
-            "timestamp", "submitted", "display_timestamp"])
+            "timestamp", "submitted", "display_timestamp",
+            "late_submission_penalty", "final_score"])
 
         default = {
             "id": None,
@@ -440,6 +445,8 @@ class TestNbGraderAPI(BaseTestApp):
             "autograded": False,
             "timestamp": None,
             "display_timestamp": None,
+            "late_submission_penalty": 0.0,
+            "final_score": 0.0,
             "submitted": False
         }
 
@@ -465,6 +472,7 @@ class TestNbGraderAPI(BaseTestApp):
         target["code_score"] = 2
         target["max_code_score"] = 5
         target["score"] = 2
+        target["final_score"] = 2
         target["max_score"] = 7
         target["written_score"] = 0
         target["max_written_score"] = 2
@@ -555,7 +563,7 @@ class TestNbGraderAPI(BaseTestApp):
         with api.gradebook as gb:
             notebooks = gb.notebook_submissions("p1", "ps1")
             notebooks.sort(key=lambda x: x.id)
-            notebooks = [x.to_dict() for x in notebooks]
+            notebooks = [api._add_penalty(x.to_dict(), x.late_submission_penalty) for x in notebooks]
             for i in range(2):
                 notebooks[i]["index"] = i
                 assert s[i] == notebooks[i]
@@ -682,7 +690,9 @@ class TestNbGraderAPI(BaseTestApp):
             "max_task_score": 0,
             "needs_manual_grade": False,
             "failed_tests": False,
-            "flagged": False
+            "flagged": False,
+            "late_submission_penalty": 0.0,
+            "final_score": 0.0
         }
 
     def test_deprecation(self, api, course_dir, db):
@@ -912,3 +922,29 @@ class TestNbGraderAPI(BaseTestApp):
         assert notebook["hidden_test_regions"] == 1
         assert (notebook["code_points"], notebook["written_points"], notebook["task_points"]) == (2, 1, 3)
         assert notebook["max_score"] == 6
+
+    def test_late_penalties_in_submissions(self, api, course_dir, db):
+        """Do all the lists of submissions show the penalty and the final score?"""
+        self._copy_file(join("files", "submitted-unchanged.ipynb"), join(course_dir, "source", "ps1", "p1.ipynb"))
+        run_nbgrader(["generate_assignment", "ps1", "--db", db])
+        self._copy_file(join("files", "submitted-changed.ipynb"), join(course_dir, "submitted", "foo", "ps1", "p1.ipynb"))
+        run_nbgrader(["autograde", "ps1", "--no-execute", "--force", "--db", db])
+
+        raw, = [x["score"] for x in api.get_submissions("ps1")]
+        assert raw > 0.5
+        for s in (api.get_submissions("ps1")[0], api.get_submission("ps1", "foo"),
+                  api.get_notebook_submissions("ps1", "p1")[0], api.get_student_submissions("foo")[0],
+                  api.get_student_notebook_submissions("foo", "ps1")[0]):
+            assert s["late_submission_penalty"] == 0.0
+            assert s["final_score"] == s["score"] == raw
+
+        with api.gradebook as gb:
+            gb.find_submission_notebook("p1", "ps1", "foo").late_submission_penalty = 0.5
+            gb.db.commit()
+
+        for s in (api.get_submissions("ps1")[0], api.get_submission("ps1", "foo"),
+                  api.get_notebook_submissions("ps1", "p1")[0], api.get_student_submissions("foo")[0],
+                  api.get_student_notebook_submissions("foo", "ps1")[0]):
+            assert s["score"] == raw  # the raw score does not change
+            assert s["late_submission_penalty"] == 0.5
+            assert s["final_score"] == raw - 0.5

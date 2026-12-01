@@ -574,6 +574,20 @@ class NbGraderAPI(LoggingConfigurable):
         return notebooks
 
     def get_submission(self, assignment_id, student_id, ungraded=None, students=None):
+        """Get information about a student's submission of an assignment, see
+        :meth:`_get_submission`. The result also has ``late_submission_penalty``
+        and ``final_score`` (the score after subtracting the penalty)."""
+        submission = self._get_submission(assignment_id, student_id, ungraded=ungraded, students=students)
+        if submission is None:
+            return None
+        with self.gradebook as gb:
+            try:
+                penalty = gb.find_submission(assignment_id, student_id).late_submission_penalty
+            except MissingEntry:
+                penalty = 0.0
+        return self._add_penalty(submission, penalty)
+
+    def _get_submission(self, assignment_id, student_id, ungraded=None, students=None):
         """Get information about a student's submission of an assignment.
 
         Arguments
@@ -682,6 +696,15 @@ class NbGraderAPI(LoggingConfigurable):
 
         return submission
 
+    @staticmethod
+    def _add_penalty(submission, penalty):
+        """Add the late penalty to a dictionary describing a submission, and the
+        score once it has been subtracted (``score`` stays the raw score)."""
+        penalty = penalty or 0.0
+        submission["late_submission_penalty"] = penalty
+        submission["final_score"] = max(0.0, submission["score"] - penalty)
+        return submission
+
     def get_submissions(self, assignment_id):
         """Get a list of submissions of an assignment. Each submission
         corresponds to a student.
@@ -722,6 +745,16 @@ class NbGraderAPI(LoggingConfigurable):
             submission = self.get_submission(
                 assignment_id, student_id, ungraded=ungraded, students=students)
             submissions.append(submission)
+
+        with self.gradebook as gb:
+            try:
+                penalties = {
+                    x.student.id: x.late_submission_penalty
+                    for x in gb.find_assignment(assignment_id).submissions}
+            except MissingEntry:
+                penalties = {}
+        for submission in submissions:
+            self._add_penalty(submission, penalties.get(submission["student"]))
 
         submissions.sort(key=lambda x: x["student"])
         return submissions
@@ -821,10 +854,14 @@ class NbGraderAPI(LoggingConfigurable):
                 return []
 
             submissions = gb.notebook_submission_dicts(notebook_id, assignment_id)
+            penalties = {
+                x.id: x.late_submission_penalty
+                for x in gb.notebook_submissions(notebook_id, assignment_id)}
 
         indices = self.get_notebook_submission_indices(assignment_id, notebook_id)
         for nb in submissions:
             nb['index'] = indices.get(nb['id'], None)
+            self._add_penalty(nb, penalties.get(nb['id']))
 
         submissions = [x for x in submissions if x['index'] is not None]
         submissions.sort(key=lambda x: x["id"])
@@ -915,9 +952,18 @@ class NbGraderAPI(LoggingConfigurable):
 
         """
         # return just an empty list if the student doesn't exist
+        with self.gradebook as gb:
+            try:
+                penalties = {
+                    x.name: x.late_submission_penalty
+                    for x in gb.find_student(student_id).submissions}
+            except MissingEntry:
+                penalties = {}
+
         submissions = []
         for assignment_id in self.get_source_assignments():
             submission = self.get_submission(assignment_id, student_id)
+            self._add_penalty(submission, penalties.get(assignment_id))
             submissions.append(submission)
 
         submissions.sort(key=lambda x: x["name"])
@@ -956,7 +1002,7 @@ class NbGraderAPI(LoggingConfigurable):
                     "{}.ipynb".format(notebook.name))
 
                 if os.path.exists(filename):
-                    submissions.append(notebook.to_dict())
+                    submissions.append(self._add_penalty(notebook.to_dict(), notebook.late_submission_penalty))
                 else:
                     submissions.append({
                         "id": None,
@@ -974,7 +1020,9 @@ class NbGraderAPI(LoggingConfigurable):
                         "max_task_score": notebook.max_task_score,
                         "needs_manual_grade": False,
                         "failed_tests": False,
-                        "flagged": False
+                        "flagged": False,
+                        "late_submission_penalty": 0.0,
+                        "final_score": 0.0
                     })
 
         submissions.sort(key=lambda x: x["name"])
