@@ -1,0 +1,182 @@
+import { JupyterFrontEnd, JupyterFrontEndPlugin } from '@jupyterlab/application';
+import { ICommandPalette } from '@jupyterlab/apputils';
+import { ICellModel } from '@jupyterlab/cells';
+import { INotebookTracker, NotebookPanel } from '@jupyterlab/notebook';
+
+import { CellModel, ToolData } from './create_assignment_model';
+import { randomCellId } from './ids';
+import { ITemplateCell, QuestionKind, questionTemplate, wrapHiddenTests, wrapSolution } from './snippets';
+
+export const COMMANDS_PLUGIN_ID = '@jupyter/nbgrader:create-assignment-commands';
+
+export const commandIDs = {
+  wrapSolution: 'nbgrader:wrap-solution',
+  wrapHiddenTests: 'nbgrader:wrap-hidden-tests',
+  addAutogradedQuestion: 'nbgrader:add-autograded-question',
+  addWrittenQuestion: 'nbgrader:add-written-question',
+  addTask: 'nbgrader:add-task'
+};
+
+const CATEGORY = 'Nbgrader';
+
+function language(panel: NotebookPanel): string | null {
+  const kernelspec = panel.model?.getMetadata('kernelspec') as any;
+  return kernelspec?.language ?? null;
+}
+
+/** Set the nbgrader type of a cell, keeping its ID and points when it has them. */
+function setType(cell: ICellModel, type: ToolData['type'], points: number): void {
+  const old = CellModel.getNbgraderData(cell);
+  const data = new ToolData();
+  data.type = type;
+  data.id = old?.getGradeId() || randomCellId();
+  data.points = old?.isGradable() ? old.getPoints() : points;
+  CellModel.setNbgraderData(CellModel.newNbgraderData(data), cell);
+}
+
+/**
+ * Wrap the selected lines of the active cell (or the whole cell, if nothing is
+ * selected) in a pair of delimiters, and make the cell the right type of
+ * nbgrader cell if it is not one yet.
+ */
+function wrapActiveCell(panel: NotebookPanel, hiddenTests: boolean): void {
+  const active = panel.content.activeCell;
+  if (!active) {
+    return;
+  }
+  const model = active.model;
+  // hidden tests only make sense in code cells; solutions can be written text, too
+  if (model.type === 'raw' || (hiddenTests && model.type !== 'code')) {
+    return;
+  }
+
+  let first: number | null = null;
+  let last: number | null = null;
+  const selection = active.editor?.getSelection();
+  if (selection) {
+    const [start, end] = [selection.start, selection.end].sort(
+      (a, b) => a.line - b.line || a.column - b.column
+    );
+    if (start.line !== end.line || start.column !== end.column) {
+      first = start.line;
+      // a selection that ends at the very start of a line does not include that line
+      last = end.column === 0 && end.line > start.line ? end.line - 1 : end.line;
+    }
+  }
+
+  const source = model.sharedModel.getSource();
+  const lang = language(panel);
+  model.sharedModel.setSource(
+    hiddenTests ? wrapHiddenTests(source, first, last, lang) : wrapSolution(source, first, last, lang)
+  );
+
+  // a cell without nbgrader settings becomes the matching nbgrader cell
+  if (!CellModel.getNbgraderData(model)) {
+    if (hiddenTests) {
+      setType(model, 'tests', 1);
+    } else {
+      setType(model, model.type === 'code' ? 'solution' : 'manual', 1);
+    }
+  }
+}
+
+/** Insert the cells of a question template below the active cell. */
+function addQuestion(panel: NotebookPanel, kind: QuestionKind): void {
+  const notebook = panel.content;
+  const model = panel.model!;
+  const index = notebook.activeCellIndex + 1;
+  let questions = 0;
+  for (const cell of model.cells) {
+    const data = CellModel.getNbgraderData(cell);
+    if (data?.isGradable() && data.getType(cell.type) !== 'readonly') {
+      questions++;
+    }
+  }
+  const cells = questionTemplate(kind, questions + 1, language(panel)).map((template: ITemplateCell) => {
+    let metadata: any = {};
+    if (template.nbgraderType) {
+      const data = new ToolData();
+      data.type = template.nbgraderType;
+      data.id = randomCellId();
+      data.points = template.points ?? 0;
+      metadata = { nbgrader: CellModel.newNbgraderData(data).toJson() };
+    }
+    return { cell_type: template.cellType, source: template.source, metadata };
+  });
+  model.sharedModel.insertCells(index, cells as any);
+  notebook.activeCellIndex = index;
+}
+
+/**
+ * Commands to write assignments: insert the solution and hidden-tests markers
+ * and whole questions.
+ */
+export const createAssignmentCommands: JupyterFrontEndPlugin<void> = {
+  id: COMMANDS_PLUGIN_ID,
+  autoStart: true,
+  requires: [INotebookTracker],
+  optional: [ICommandPalette],
+  activate: (app: JupyterFrontEnd, tracker: INotebookTracker, palette: ICommandPalette | null) => {
+    const { commands, contextMenu } = app;
+    // not in released (student) notebooks, which have checksums
+    const isEnabled = () => {
+      const panel = tracker.currentWidget;
+      if (!panel || !panel.model) {
+        return false;
+      }
+      for (const cell of panel.model.cells) {
+        if ((cell.getMetadata('nbgrader') as any)?.checksum) {
+          return false;
+        }
+      }
+      return true;
+    };
+    const run = (f: (panel: NotebookPanel) => void) => () => {
+      const panel = tracker.currentWidget;
+      if (panel) {
+        f(panel);
+      }
+    };
+
+    commands.addCommand(commandIDs.wrapSolution, {
+      label: 'Mark Solution Region',
+      caption: 'Wrap the selected lines (or the whole cell) in BEGIN/END SOLUTION',
+      isEnabled,
+      execute: run(panel => wrapActiveCell(panel, false))
+    });
+    commands.addCommand(commandIDs.wrapHiddenTests, {
+      label: 'Mark Hidden Tests',
+      caption: 'Wrap the selected lines (or the whole cell) in BEGIN/END HIDDEN TESTS',
+      isEnabled,
+      execute: run(panel => wrapActiveCell(panel, true))
+    });
+    commands.addCommand(commandIDs.addAutogradedQuestion, {
+      label: 'Add Autograded Question',
+      caption: 'Insert a question text, an answer cell and a tests cell below the active cell',
+      isEnabled,
+      execute: run(panel => addQuestion(panel, 'autograded'))
+    });
+    commands.addCommand(commandIDs.addWrittenQuestion, {
+      label: 'Add Written Question',
+      caption: 'Insert a question text and a manually graded answer below the active cell',
+      isEnabled,
+      execute: run(panel => addQuestion(panel, 'written'))
+    });
+    commands.addCommand(commandIDs.addTask, {
+      label: 'Add Task',
+      caption: 'Insert a manually graded task cell below the active cell',
+      isEnabled,
+      execute: run(panel => addQuestion(panel, 'task'))
+    });
+
+    for (const id of Object.values(commandIDs)) {
+      palette?.addItem({ command: id, category: CATEGORY });
+    }
+    const selector = '.jp-Notebook .jp-Cell';
+    contextMenu.addItem({ type: 'separator', selector, rank: 100 });
+    for (const id of [commandIDs.wrapSolution, commandIDs.wrapHiddenTests]) {
+      contextMenu.addItem({ command: id, selector, rank: 101 });
+    }
+    console.debug('JupyterLab extension create-assignment-commands is activated!');
+  }
+};

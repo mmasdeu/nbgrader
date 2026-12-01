@@ -415,7 +415,7 @@ a copied `[n]:` prompt. On long notebooks you have to scroll two lists side by s
   optional overview.
 - Show item 11's error state on the badge as well.
 
-### 13. Snippet buttons and question templates
+### ~~13. Snippet buttons and question templates~~ (done, see ITEM_13.md)
 
 **Implementation.**
 - Register commands in `src/index.ts`, shown in the notebook toolbar and the cell context

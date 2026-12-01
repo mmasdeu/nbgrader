@@ -1,0 +1,122 @@
+import { DEFAULT_MARKERS } from './lint';
+
+/**
+ * Pure helpers for the commands that insert nbgrader markers and question
+ * templates while creating an assignment.
+ */
+
+const SLASH_LANGUAGES = [
+  'javascript', 'typescript', 'java', 'scala', 'kotlin', 'c', 'c++', 'c#',
+  'go', 'rust', 'swift', 'php', 'groovy', 'node', 'sas'
+];
+const PERCENT_LANGUAGES = ['matlab', 'octave'];
+
+/**
+ * The comment marker that precedes the delimiters in a language (`###` for
+ * Python, as in the nbgrader documentation). Defaults to `#`.
+ */
+export function commentPrefix(language: string | null | undefined): string {
+  const lang = (language ?? '').toLowerCase();
+  if (SLASH_LANGUAGES.includes(lang)) {
+    return '//';
+  }
+  if (PERCENT_LANGUAGES.includes(lang)) {
+    return '%';
+  }
+  return '###';
+}
+
+/**
+ * Wrap lines of a cell's source in a pair of delimiters, indented like the
+ * first wrapped line.
+ *
+ * @param source The source of the cell.
+ * @param first The first line to wrap (0-based), or null to wrap the whole cell.
+ * @param last The last line to wrap (inclusive).
+ */
+export function wrapRegion(
+  source: string,
+  first: number | null,
+  last: number | null,
+  begin: string,
+  end: string,
+  prefix: string
+): string {
+  const lines = source.split('\n');
+  const from = first === null ? 0 : Math.max(0, Math.min(first, lines.length - 1));
+  const to = last === null ? lines.length - 1 : Math.max(from, Math.min(last, lines.length - 1));
+  const indent = /^\s*/.exec(lines[from])![0];
+  return [
+    ...lines.slice(0, from),
+    `${indent}${prefix} ${begin}`,
+    ...lines.slice(from, to + 1),
+    `${indent}${prefix} ${end}`,
+    ...lines.slice(to + 1)
+  ].join('\n');
+}
+
+export const wrapSolution = (source: string, first: number | null, last: number | null, language?: string | null) =>
+  wrapRegion(source, first, last, DEFAULT_MARKERS.beginSolution, DEFAULT_MARKERS.endSolution, commentPrefix(language));
+
+export const wrapHiddenTests = (source: string, first: number | null, last: number | null, language?: string | null) =>
+  wrapRegion(
+    source, first, last, DEFAULT_MARKERS.beginHiddenTests, DEFAULT_MARKERS.endHiddenTests, commentPrefix(language));
+
+export type QuestionKind = 'autograded' | 'written' | 'task';
+
+/**
+ * A cell of a question template.
+ */
+export interface ITemplateCell {
+  cellType: 'code' | 'markdown';
+  source: string;
+  /** The nbgrader cell type (as in the Create Assignment tool); a plain cell if missing. */
+  nbgraderType?: 'solution' | 'tests' | 'manual' | 'task';
+  points?: number;
+}
+
+/**
+ * The cells to insert for a new question.
+ *
+ * @param number The number of the question, shown in its title.
+ */
+export function questionTemplate(
+  kind: QuestionKind,
+  number: number,
+  language?: string | null
+): ITemplateCell[] {
+  const prefix = commentPrefix(language);
+  const prompt: ITemplateCell = {
+    cellType: 'markdown',
+    source: `### Question ${number}\n\nDescribe the question here.`
+  };
+  switch (kind) {
+    case 'autograded':
+      return [
+        prompt,
+        {
+          cellType: 'code',
+          source: wrapSolution(`${prefix} write the solution here`, null, null, language),
+          nbgraderType: 'solution'
+        },
+        {
+          cellType: 'code',
+          source: `${prefix} replace with the tests of question ${number}\nassert True`,
+          nbgraderType: 'tests',
+          points: 1
+        }
+      ];
+    case 'written':
+      return [
+        prompt,
+        {
+          cellType: 'markdown',
+          source: 'Write the answer here.',
+          nbgraderType: 'manual',
+          points: 1
+        }
+      ];
+    case 'task':
+      return [{ ...prompt, nbgraderType: 'task', points: 1 }];
+  }
+}
