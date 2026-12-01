@@ -25,7 +25,7 @@ class TestDeduplicateIds(BaseTestPreprocessor):
 
         nb, resources = preprocessor.preprocess(nb, {})
 
-        assert nb.cells[0].metadata.nbgrader == {}
+        assert 'nbgrader' not in nb.cells[0].metadata
         assert nb.cells[1].metadata.nbgrader != {}
 
     def test_duplicate_solution_cell(self, preprocessor):
@@ -37,7 +37,7 @@ class TestDeduplicateIds(BaseTestPreprocessor):
 
         nb, resources = preprocessor.preprocess(nb, {})
 
-        assert nb.cells[0].metadata.nbgrader == {}
+        assert 'nbgrader' not in nb.cells[0].metadata
         assert nb.cells[1].metadata.nbgrader != {}
 
     def test_duplicate_locked_cell(self, preprocessor):
@@ -49,5 +49,5 @@ class TestDeduplicateIds(BaseTestPreprocessor):
 
         nb, resources = preprocessor.preprocess(nb, {})
 
-        assert nb.cells[0].metadata.nbgrader == {}
+        assert 'nbgrader' not in nb.cells[0].metadata
         assert nb.cells[1].metadata.nbgrader != {}

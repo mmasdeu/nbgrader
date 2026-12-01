@@ -50,7 +50,8 @@ class BaseMetadataValidator(LoggingConfigurable):
         raise NotImplementedError("this method must be implemented by subclasses")
 
     def validate_cell(self, cell: NotebookNode) -> None:
-        if 'nbgrader' not in cell.metadata:
+        if not cell.metadata.get('nbgrader'):
+            # no nbgrader metadata (or an empty dict left behind by another tool)
             return
         schema = cell.metadata['nbgrader'].get('schema_version', 0)
         if schema < self.schema_version:

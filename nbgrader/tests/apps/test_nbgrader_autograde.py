@@ -1022,6 +1022,11 @@ class TestNbGraderAutograde(BaseTestApp):
             nb1 = submission.notebooks[0]
             assert nb1.score == 1
 
+    def _corrupt_notebook(self, path):
+        """Write a file that is not a valid notebook, so autograding it fails."""
+        with io.open(path, "w", encoding="utf-8") as fh:
+            fh.write("this is not a notebook")
+
     def test_handle_failure(self, course_dir):
         run_nbgrader(["db", "assignment", "add", "ps1", "--duedate",
                       "2015-02-02 14:58:23.948203 America/Los_Angeles"])
@@ -1033,7 +1038,7 @@ class TestNbGraderAutograde(BaseTestApp):
         run_nbgrader(["generate_assignment", "ps1"])
 
         self._empty_notebook(join(course_dir, "submitted", "bar", "ps1", "p1.ipynb"))
-        self._copy_file(join("files", "test.ipynb"), join(course_dir, "submitted", "bar", "ps1", "p2.ipynb"))
+        self._corrupt_notebook(join(course_dir, "submitted", "bar", "ps1", "p2.ipynb"))
         self._empty_notebook(join(course_dir, "submitted", "foo", "ps1", "p1.ipynb"))
         self._empty_notebook(join(course_dir, "submitted", "foo", "ps1", "p2.ipynb"))
         run_nbgrader(["autograde", "ps1"], retcode=1)
@@ -1052,7 +1057,7 @@ class TestNbGraderAutograde(BaseTestApp):
         run_nbgrader(["generate_assignment", "ps1"])
 
         self._empty_notebook(join(course_dir, "submitted", "foo", "ps1", "p1.ipynb"))
-        self._copy_file(join("files", "test.ipynb"), join(course_dir, "submitted", "foo", "ps1", "p2.ipynb"))
+        self._corrupt_notebook(join(course_dir, "submitted", "foo", "ps1", "p2.ipynb"))
         run_nbgrader(["autograde", "ps1", "--notebook", "p*"], retcode=1)
 
         assert os.path.exists(join(course_dir, "autograded", "foo", "ps1"))
@@ -1285,3 +1290,70 @@ class TestNbGraderAutograde(BaseTestApp):
             assert notebook.score == 1
             notebook = gb.find_submission_notebook("p1", "ps1", "bar")
             assert notebook.score == 0
+
+    def _paste_cell_setup(self, db, course_dir):
+        """Source notebook with an answer cell, a test cell and a written answer."""
+        from nbformat import write as nbwrite
+        from nbformat.v4 import new_notebook
+        from .. import (create_grade_cell, create_solution_cell,
+                        create_locked_cell)
+        run_nbgrader(["db", "assignment", "add", "ps1", "--db", db])
+        run_nbgrader(["db", "student", "add", "foo", "--db", db])
+        nb = new_notebook()
+        nb.cells.append(create_solution_cell("# YOUR CODE HERE", "code", "sol"))
+        nb.cells.append(create_grade_cell("assert True", "code", "test", 1))
+        nb.cells.append(create_grade_cell("YOUR ANSWER HERE", "markdown", "written", 2))
+        nb.cells[-1].metadata.nbgrader["solution"] = True
+        nb.metadata["kernelspec"] = {"name": "python3", "language": "python", "display_name": "Python 3"}
+        os.makedirs(join(course_dir, "source", "ps1"))
+        with io.open(join(course_dir, "source", "ps1", "p1.ipynb"), "w", encoding="utf-8") as fh:
+            nbwrite(nb, fh, 4)
+        run_nbgrader(["generate_assignment", "ps1", "--db", db])
+
+    def _submit_modified(self, course_dir, modify):
+        from nbformat import read as nbread, write as nbwrite
+        nb = nbread(join(course_dir, "release", "ps1", "p1.ipynb"), 4)
+        modify(nb)
+        d = join(course_dir, "submitted", "foo", "ps1")
+        os.makedirs(d, exist_ok=True)
+        with io.open(join(d, "p1.ipynb"), "w", encoding="utf-8") as fh:
+            nbwrite(nb, fh, 4)
+
+    def test_pasted_duplicate_answer_cell(self, db, course_dir):
+        import copy
+        self._paste_cell_setup(db, course_dir)
+
+        def modify(nb):
+            nb.cells.insert(3, copy.deepcopy(nb.cells[2]))
+        self._submit_modified(course_dir, modify)
+        run_nbgrader(["autograde", "ps1", "--db", db])
+        assert os.path.isfile(join(course_dir, "autograded", "foo", "ps1", "p1.ipynb"))
+        with Gradebook(db) as gb:
+            nb = gb.find_submission_notebook("p1", "ps1", "foo")
+            assert nb.score == 1
+
+    def test_pasted_duplicate_test_cell(self, db, course_dir):
+        import copy
+        self._paste_cell_setup(db, course_dir)
+
+        def modify(nb):
+            nb.cells.insert(0, copy.deepcopy(nb.cells[1]))
+        self._submit_modified(course_dir, modify)
+        run_nbgrader(["autograde", "ps1", "--db", db])
+        with Gradebook(db) as gb:
+            nb = gb.find_submission_notebook("p1", "ps1", "foo")
+            assert nb.score == 1
+
+    def test_pasted_cell_from_other_notebook(self, db, course_dir):
+        import copy
+        self._paste_cell_setup(db, course_dir)
+
+        def modify(nb):
+            other = copy.deepcopy(nb.cells[2])
+            other.metadata.nbgrader["grade_id"] = "from-another-notebook"
+            nb.cells.append(other)
+        self._submit_modified(course_dir, modify)
+        run_nbgrader(["autograde", "ps1", "--db", db])
+        with Gradebook(db) as gb:
+            nb = gb.find_submission_notebook("p1", "ps1", "foo")
+            assert nb.score == 1

@@ -202,7 +202,7 @@ class OverwriteCells(NbGraderPreprocessor):
                 self.assignment_id)
         except MissingEntry:
             self.log.warning("Cell '{}' does not exist in the database".format(grade_id))
-            del cell.metadata.nbgrader['grade_id']
+            del cell.metadata['nbgrader']
             return cell, resources
 
         # check that the cell type hasn't changed
