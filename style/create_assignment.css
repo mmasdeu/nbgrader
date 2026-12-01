@@ -239,3 +239,9 @@
   font-size: var(--jp-ui-font-size0);
   color: var(--jp-ui-font-color2);
 }
+
+.nbgrader-PointsBreakdown {
+  margin-top: 2px;
+  font-size: var(--jp-ui-font-size0);
+  color: var(--jp-ui-font-color2);
+}

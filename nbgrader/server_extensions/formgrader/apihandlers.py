@@ -9,6 +9,7 @@ from tornado import web
 from .base import BaseApiHandler, check_xsrf, check_notebook_dir
 from ... import utils
 from ...api import MissingEntry
+from ...metadata_update import upgraded_metadata
 from ...preview import preview_html
 from ...latepenalty import get_late_penalty_plugin, update_late_penalty
 
@@ -235,6 +236,25 @@ class PreviewStudentVersionHandler(BaseApiHandler):
             self.write(json.dumps({"success": True, "html": html}))
 
 
+class UpdateNotebookMetadataHandler(BaseApiHandler):
+    @web.authenticated
+    @check_xsrf
+    @check_notebook_dir
+    def post(self):
+        """Upgrade the nbgrader metadata of a notebook (sent as JSON), as
+        ``nbgrader update`` does for a file. Nothing is written to disk."""
+        data = self.get_json_body()
+        if not isinstance(data, dict) or not isinstance(data.get("notebook"), dict):
+            raise web.HTTPError(400, reason="Expected a JSON object with a 'notebook'")
+        try:
+            metadata = upgraded_metadata(data["notebook"])
+        except Exception as e:
+            self.log.warning("Could not update the nbgrader metadata: %s", e)
+            self.write(json.dumps({"success": False, "error": str(e) or type(e).__name__}))
+        else:
+            self.write(json.dumps({"success": True, "metadata": metadata}))
+
+
 class NotebookCollectionHandler(BaseApiHandler):
     @web.authenticated
     @check_xsrf
@@ -402,6 +422,7 @@ default_handlers = [
 
     (r"/formgrader/api/assignments", AssignmentCollectionHandler),
     (r"/formgrader/api/preview_student_version", PreviewStudentVersionHandler),
+    (r"/formgrader/api/update_notebook_metadata", UpdateNotebookMetadataHandler),
     (r"/formgrader/api/assignment/([^/]+)", AssignmentHandler),
     (r"/formgrader/api/assignment/([^/]+)/assign", AssignHandler),
     (r"/formgrader/api/assignment/([^/]+)/unrelease", UnReleaseHandler),

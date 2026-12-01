@@ -65,3 +65,51 @@ export function describeBadge(
   }
   return { type, text };
 }
+
+/**
+ * The points of a notebook, by kind of cell.
+ */
+export interface IPointsBreakdown {
+  autograded: number;
+  manual: number;
+  tasks: number;
+  total: number;
+}
+
+/**
+ * Add up the points of the cells of a notebook by kind: autograded tests,
+ * manually graded answers and tasks.
+ */
+export function pointsBreakdown(
+  cells: { data: NbgraderMetadata | null; cellType: nbformat.CellType }[]
+): IPointsBreakdown {
+  const result: IPointsBreakdown = { autograded: 0, manual: 0, tasks: 0, total: 0 };
+  for (const { data, cellType } of cells) {
+    if (data === null || !data.isGradable()) {
+      continue;
+    }
+    const points = data.getPoints();
+    switch (data.getType(cellType)) {
+      case 'tests':
+        result.autograded += points;
+        break;
+      case 'manual':
+        result.manual += points;
+        break;
+      case 'task':
+        result.tasks += points;
+        break;
+      default:
+        continue;
+    }
+    result.total += points;
+  }
+  return result;
+}
+
+/**
+ * The text that summarises the points of a notebook.
+ */
+export function describePoints(points: IPointsBreakdown): string {
+  return `Autograded ${points.autograded} · Manual ${points.manual} · Tasks ${points.tasks}`;
+}

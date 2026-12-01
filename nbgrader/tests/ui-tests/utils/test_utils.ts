@@ -77,7 +77,9 @@ export const waitForErrorModal = async (page: IJupyterLabPageFixture) => {
 * Close error modal
 */
 export const closeErrorModal = async (page: IJupyterLabPageFixture) => {
-  await page.locator(".nbgrader-ErrorDialog button.jp-Dialog-button").click();
+  // the first button is the one that dismisses the dialog (some dialogs also
+  // have an action button after it, e.g. "Update now")
+  await page.locator(".nbgrader-ErrorDialog button.jp-Dialog-button").first().click();
 }
 
 /*

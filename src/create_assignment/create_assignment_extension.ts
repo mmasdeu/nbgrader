@@ -1,7 +1,8 @@
 import { ILabShell } from '@jupyterlab/application';
 import { Dialog, Styling } from '@jupyterlab/apputils';
 import { Cell, ICellModel } from '@jupyterlab/cells';
-import { IChangedArgs } from '@jupyterlab/coreutils';
+import { IChangedArgs, URLExt } from '@jupyterlab/coreutils';
+import { ServerConnection } from '@jupyterlab/services';
 import { DocumentRegistry } from '@jupyterlab/docregistry';
 import {
   INotebookModel,
@@ -23,7 +24,7 @@ import {
   NBGRADER_SCHEMA_VERSION,
   ToolData
 } from './create_assignment_model';
-import { TYPE_HELP, TYPE_LABELS } from './badge';
+import { describePoints, pointsBreakdown, TYPE_HELP, TYPE_LABELS } from './badge';
 import { renewDuplicateIds, suggestId } from './ids';
 import { IIssue } from './lint';
 import { idCells, lintModel } from './lint_model';
@@ -36,6 +37,7 @@ const CSS_CELL_WIDGET = 'nbgrader-CellWidget';
 const CSS_CREATE_ASSIGNMENT_WIDGET = 'nbgrader-CreateAssignmentWidget';
 const CSS_LOCK_BUTTON = 'nbgrader-LockButton';
 const CSS_TYPE_HELP = 'nbgrader-CellTypeHelp';
+const CSS_POINTS_BREAKDOWN = 'nbgrader-PointsBreakdown';
 const CSS_MOD_ACTIVE = 'nbgrader-mod-active';
 const CSS_MOD_HIGHLIGHT = 'nbgrader-mod-highlight';
 const CSS_MOD_LOCKED = 'nbgrader-mod-locked';
@@ -643,6 +645,7 @@ class NotebookHeaderWidget extends Widget {
       return;
     }
     this._pointsInput = null;
+    this._breakdownElement = null;
     super.dispose();
   }
 
@@ -655,10 +658,22 @@ class NotebookHeaderWidget extends Widget {
     }
   }
 
+  /**
+   * The points by kind of cell, e.g. "Autograded 4 · Manual 2 · Tasks 0".
+   */
+  set breakdown(text: string) {
+    if (this._breakdownElement != null) {
+      this._breakdownElement.textContent = text;
+    }
+  }
+
   private _initLayout(): void {
     const totalPoints = this._newTotalPointsElement();
     this.node.appendChild(totalPoints);
     this._pointsInput = totalPoints.getElementsByTagName('input')[0];
+    this._breakdownElement = document.createElement('div');
+    this._breakdownElement.className = CSS_POINTS_BREAKDOWN;
+    this.node.appendChild(this._breakdownElement);
   }
 
   private _newTotalPointsElement(): HTMLDivElement {
@@ -676,6 +691,7 @@ class NotebookHeaderWidget extends Widget {
   }
 
   private _pointsInput: HTMLInputElement;
+  private _breakdownElement: HTMLDivElement;
 }
 
 /**
@@ -989,22 +1005,65 @@ class NotebookWidget extends Panel {
   private _warnSchemaVersion(schemaVersion: number): void {
     const version = schemaVersion.toString();
     const notebookPath = this.notebookPanel.sessionContext.path;
-    const body = document.createElement('p');
-    const code = document.createElement('code');
-    const bodyWidget = new Widget({node: body});
-    const options = {
-      title: 'Outdated schema version',
-      body: bodyWidget,
-      buttons: [Dialog.okButton()]
-    }
-    body.innerText =
+    const body = document.createElement('div');
+    const intro = document.createElement('p');
+    intro.innerText =
         `At least one cell has an old version (${version}) of the ` +
-        'nbgrader metadata. Please back up this notebook and then ' +
-        'update the metadata on the command ' +
-        'line using the following command: ';
+        'nbgrader metadata. It can be updated now (save the notebook afterwards), ' +
+        'or from the command line, after backing up this notebook, with: ';
+    const code = document.createElement('code');
     code.innerText = `nbgrader update ${notebookPath}`;
-    body.appendChild(code);
-    showErrorDialog(options);
+    intro.appendChild(code);
+    body.appendChild(intro);
+    const updateButton = Dialog.createButton({ label: 'Update now' });
+    showErrorDialog({
+      title: 'Outdated schema version',
+      body: new Widget({node: body}),
+      buttons: [Dialog.cancelButton({ label: 'Not now' }), updateButton]
+    }).then(result => {
+      if (result.button.accept && result.button.label === 'Update now') {
+        this._updateMetadata();
+      }
+    });
+  }
+
+  /**
+   * Upgrade the nbgrader metadata of the cells (on the server, in memory:
+   * nothing is written to disk, and unsaved changes are kept).
+   */
+  private async _updateMetadata(): Promise<void> {
+    const model = this.notebookPanel.model;
+    const settings = ServerConnection.makeSettings();
+    const url = URLExt.join(settings.baseUrl, 'formgrader', 'api', 'update_notebook_metadata');
+    let result: { success: boolean; metadata?: (object | null)[]; error?: string };
+    try {
+      const response = await ServerConnection.makeRequest(
+        url, { method: 'POST', body: JSON.stringify({ notebook: model.toJSON() }) }, settings);
+      result = response.ok
+        ? await response.json()
+        : { success: false, error: `${response.status} ${response.statusText}` };
+    } catch (reason) {
+      result = { success: false, error: String(reason) };
+    }
+    if (!result.success || !result.metadata) {
+      showErrorDialog({
+        title: 'The metadata could not be updated',
+        body: result.error ?? 'Unknown error',
+        buttons: [Dialog.okButton()]
+      });
+      return;
+    }
+    const metadata = result.metadata;
+    let index = 0;
+    for (const cellModel of model.cells) {
+      const updated = metadata[index++];
+      if (updated) {
+        cellModel.setMetadata('nbgrader', updated as any);
+      }
+      else if (cellModel.getMetadata('nbgrader') !== undefined) {
+        cellModel.deleteMetadata('nbgrader');
+      }
+    }
   }
 
   private _scrollIntoViewNearest(widget: CellWidget): void {
@@ -1085,7 +1144,7 @@ class NotebookPanelWidget extends Panel {
     super();
     this.addClass(CSS_NOTEBOOK_PANEL_WIDGET);
     this._initLayout(panel);
-    this._notebookHeaderWidget.totalPoints = this._calcTotalPoints();
+    this._updatePoints();
     panel.model.cells.changed.connect(
       this._onCellListChange, this
     );
@@ -1124,6 +1183,16 @@ class NotebookPanelWidget extends Panel {
     super.dispose();
   }
 
+
+  private _updatePoints(): void {
+    this._notebookHeaderWidget.totalPoints = this._calcTotalPoints();
+    this._notebookHeaderWidget.breakdown = describePoints(pointsBreakdown(
+      Array.from(this._notebookWidget.notebookPanel.model.cells).map(cellModel => ({
+        data: CellModel.getNbgraderData(cellModel),
+        cellType: cellModel.type
+      }))
+    ));
+  }
 
   private _calcTotalPoints(): number {
     let totalPoints = 0;
@@ -1172,7 +1241,7 @@ class NotebookPanelWidget extends Panel {
     args: IObservableList.IChangedArgs<ICellModel>
   ) {
     if (args.type != 'move') {
-      this._notebookHeaderWidget.totalPoints = this._calcTotalPoints();
+      this._updatePoints();
     }
   }
 
@@ -1180,7 +1249,7 @@ class NotebookPanelWidget extends Panel {
    * handle changes on the Cell widget metadata;
    */
   private _onCellMetadataChange(notebookWidget: NotebookWidget, cellWidget: CellWidget) {
-    this._notebookHeaderWidget.totalPoints = this._calcTotalPoints();
+    this._updatePoints();
   }
 
   private _notebookHeaderWidget: NotebookHeaderWidget;

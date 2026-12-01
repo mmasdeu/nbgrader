@@ -478,7 +478,7 @@ These IDs appear in the formgrader and in students' feedback.
   file opened with the notebook factory and `readOnly` set).
 - Show errors from the preprocessors (missing END markers, etc.) in the same view.
 
-### 17. Smaller sidebar items
+### ~~17. Smaller sidebar items~~ (done, see ITEM_17.md)
 
 **Implementation.**
 - **Total points.** Replace the disabled `<input>` in `NotebookHeaderWidget` with text,
