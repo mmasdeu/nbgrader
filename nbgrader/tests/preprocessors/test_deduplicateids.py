@@ -123,3 +123,25 @@ class TestDeduplicateIds(BaseTestPreprocessor):
         nb.cells.append(create_solution_cell("hello", "code", "foo"))
         nb, _ = preprocessor.preprocess(nb, {})
         assert 'nbgrader_duplicates' not in nb.cells[0].metadata
+
+    def test_whitespace_only_copy_is_unanswered(self, tmpdir):
+        """A copy that only differs from the stub in whitespace is not the answered one."""
+        db_url = "sqlite:///" + str(tmpdir.join("gb2.db"))
+        with Gradebook(db_url) as gb:
+            gb.add_assignment("ps1")
+            gb.add_notebook("p1", "ps1")
+            gb.add_source_cell("foo", "p1", "ps1", cell_type="code", source="# YOUR CODE HERE")
+        resources = {"nbgrader": {"db_url": db_url, "notebook": "p1", "assignment": "ps1"}}
+
+        blank = create_solution_cell("# YOUR CODE HERE", "code", "foo")
+        blank.metadata.nbgrader["checksum"] = compute_checksum(blank)
+        blank.source = "# YOUR CODE HERE   \n\n"        # a space was added: the checksum differs
+        answered = create_solution_cell("x = 1", "code", "foo")
+        answered.metadata.nbgrader["checksum"] = compute_checksum(create_solution_cell("# YOUR CODE HERE", "code", "foo"))
+        for cells in ([blank, answered], [answered, blank]):
+            nb = new_notebook()
+            nb.cells.extend(copy.deepcopy(cells))
+            nb, _ = DeduplicateIds().preprocess(nb, resources)
+            kept = [c for c in nb.cells if "nbgrader" in c.metadata]
+            assert [c.source for c in kept] == ["x = 1"]
+            assert not kept[0].metadata.nbgrader_duplicates["ambiguous"]

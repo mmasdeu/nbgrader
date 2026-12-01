@@ -205,8 +205,23 @@ def get_partial_grade(output, max_points, log=None, unparseable="full"):
     return max_points
 
 
+def normalize_source(source: str) -> str:
+    """Normalise the whitespace of a source, so that two sources that differ only in
+    spaces, indentation, trailing spaces or blank lines compare equal."""
+    return "\n".join(" ".join(line.split()) for line in source.split("\n") if line.strip())
+
+
+def is_unanswered(cell: NotebookNode, stub_source: Optional[str] = None) -> bool:
+    """Whether a solution cell is still as students got it: its checksum is unchanged,
+    or (when the source the student received is known) its source only differs from
+    it in whitespace."""
+    if "checksum" in cell.metadata.nbgrader and cell.metadata.nbgrader["checksum"] == compute_checksum(cell):
+        return True
+    return stub_source is not None and normalize_source(cell.source) == normalize_source(stub_source)
+
+
 def determine_grade(cell: NotebookNode, log: Logger = None, unparseable: str = "full",
-                    fail_on_stderr: bool = True) -> Tuple[Optional[float], float]:
+                    fail_on_stderr: bool = True, stub_source: Optional[str] = None) -> Tuple[Optional[float], float]:
     if not is_grade(cell):
         raise ValueError("cell is not a grade cell")
 
@@ -215,7 +230,7 @@ def determine_grade(cell: NotebookNode, log: Logger = None, unparseable: str = "
         # if it's a solution cell and the checksum hasn't changed, that means
         # they didn't provide a response, so we can automatically give this a
         # zero grade
-        if "checksum" in cell.metadata.nbgrader and cell.metadata.nbgrader["checksum"] == compute_checksum(cell):
+        if is_unanswered(cell, stub_source):
             return 0, max_points
         else:
             return None, max_points

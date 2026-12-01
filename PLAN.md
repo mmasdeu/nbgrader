@@ -596,7 +596,7 @@ before the penalty. Only the export and feedback include it.
   `nbgrader/docs/source/user_guide/creating_and_grading_assignments.ipynb` so instructors
   can produce it directly, and keep the helper free of dependencies so it can be copied in.
 
-### 25. Normalise whitespace when detecting unanswered solution cells
+### ~~25. Normalise whitespace when detecting unanswered solution cells~~ (done, see ITEM_25.md)
 
 **Problem.** An unchanged solution cell gets 0 automatically by comparing checksums
 ([utils.py:137](nbgrader/utils.py#L137)), so adding one space sends it to manual grading.

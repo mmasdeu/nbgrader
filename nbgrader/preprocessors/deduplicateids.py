@@ -31,8 +31,8 @@ class DeduplicateIds(NbGraderPreprocessor):
             try:
                 for grade_id, indices in duplicated.items():
                     self.log.warning("Cell with id '%s' exists multiple times!", grade_id)
-                    uid = self._source_cell_uid(gradebook, resources, grade_id)
-                    keep, ambiguous = self._choose_cell(nb, indices, uid)
+                    uid, stub = self._source_cell_info(gradebook, resources, grade_id)
+                    keep, ambiguous = self._choose_cell(nb, indices, uid, stub)
                     for idx in indices:
                         if idx != keep:
                             self._demote_copy(nb.cells[idx], grade_id)
@@ -62,18 +62,20 @@ class DeduplicateIds(NbGraderPreprocessor):
             return None
         return Gradebook(db_url)
 
-    def _source_cell_uid(self, gradebook: Optional[Gradebook], resources: ResourcesDict,
-                         grade_id: str) -> Optional[str]:
+    def _source_cell_info(self, gradebook: Optional[Gradebook], resources: ResourcesDict,
+                          grade_id: str) -> Tuple[Optional[str], Optional[str]]:
+        """The notebook cell id and the source the cell had when it was released."""
         if gradebook is None:
-            return None
+            return None, None
         try:
             source_cell = gradebook.find_source_cell(
                 grade_id, resources['nbgrader']['notebook'], resources['nbgrader']['assignment'])
         except MissingEntry:
-            return None
-        return source_cell.cell_uid
+            return None, None
+        return source_cell.cell_uid, source_cell.source
 
-    def _choose_cell(self, nb: NotebookNode, indices: List[int], uid: Optional[str]) -> Tuple[int, bool]:
+    def _choose_cell(self, nb: NotebookNode, indices: List[int], uid: Optional[str],
+                     stub: Optional[str] = None) -> Tuple[int, bool]:
         """Returns the index of the cell to keep, and whether the choice was
         ambiguous (several copies of an answer cell had been changed)."""
         # 1. the cell that still has its original notebook cell id
@@ -84,10 +86,7 @@ class DeduplicateIds(NbGraderPreprocessor):
 
         # 2. answer cells: the one that was changed
         if utils.is_solution(nb.cells[indices[0]]):
-            changed = [
-                idx for idx in indices
-                if nb.cells[idx].metadata.nbgrader.get('checksum', None) != utils.compute_checksum(nb.cells[idx])
-            ]
+            changed = [idx for idx in indices if not utils.is_unanswered(nb.cells[idx], stub)]
             if len(changed) == 1:
                 return changed[0], False
             if len(changed) > 1:

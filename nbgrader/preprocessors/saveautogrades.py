@@ -2,11 +2,11 @@ from textwrap import dedent
 from traitlets import Bool, Enum
 
 from .. import utils
-from ..api import Gradebook
+from ..api import Gradebook, MissingEntry
 from . import NbGraderPreprocessor
 from nbconvert.exporters.exporter import ResourcesDict
 from nbformat.notebooknode import NotebookNode
-from typing import Tuple
+from typing import Optional, Tuple
 
 
 class SaveAutoGrades(NbGraderPreprocessor):
@@ -54,6 +54,15 @@ class SaveAutoGrades(NbGraderPreprocessor):
 
         return nb, resources
 
+    def _stub_source(self, cell: NotebookNode) -> Optional[str]:
+        """The source of the cell as students received it (the gradebook keeps the
+        student version, because SaveCells runs after ClearSolutions), if known."""
+        try:
+            return self.gradebook.find_source_cell(
+                cell.metadata['nbgrader']['grade_id'], self.notebook_id, self.assignment_id).source
+        except MissingEntry:
+            return None
+
     def _add_score(self, cell: NotebookNode, resources: ResourcesDict) -> None:
         """Graders can override the autograder grades, and may need to
         manually grade written solutions anyway. This function adds
@@ -71,7 +80,9 @@ class SaveAutoGrades(NbGraderPreprocessor):
             self.student_id)
 
         # determine what the grade is
-        auto_score, _ = utils.determine_grade(cell, self.log, self.unparseable_output, self.fail_on_stderr)
+        auto_score, _ = utils.determine_grade(
+            cell, self.log, self.unparseable_output, self.fail_on_stderr,
+            stub_source=self._stub_source(cell) if utils.is_solution(cell) else None)
         grade.auto_score = auto_score
 
         # if there was previously a manual grade, or if there is no autograder
@@ -89,7 +100,7 @@ class SaveAutoGrades(NbGraderPreprocessor):
             self.notebook_id,
             self.assignment_id,
             self.student_id)
-        if cell.metadata.nbgrader.get("checksum", None) == utils.compute_checksum(cell) and not utils.is_task(cell):
+        if utils.is_unanswered(cell, self._stub_source(cell)) and not utils.is_task(cell):
             comment.auto_comment = "No response."
         else:
             comment.auto_comment = None

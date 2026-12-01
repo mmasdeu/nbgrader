@@ -549,3 +549,45 @@ def test_build_duedate_without_date():
 def test_build_duedate_invalid(duedate, timezone):
     with pytest.raises(ValueError):
         utils.build_duedate(duedate, timezone)
+
+
+@pytest.mark.parametrize("a, b, same", [
+    ("# YOUR CODE HERE\nraise NotImplementedError()", "# YOUR CODE HERE\nraise NotImplementedError()", True),
+    ("# YOUR CODE HERE\nraise NotImplementedError()", "# YOUR CODE HERE  \n\n   raise   NotImplementedError()\n\n", True),
+    ("  x = 1", "x = 1", True),
+    ("x = 1\ny = 2", "x = 1\n\ny = 2", True),
+    ("x = 1", "x=1", False),
+    ("x = 1", "x = 2", False),
+    ("", "   \n \n", True),
+    ("YOUR ANSWER HERE", "YOUR ANSWER HERE !", False),
+])
+def test_normalize_source(a, b, same):
+    assert (utils.normalize_source(a) == utils.normalize_source(b)) == same
+
+
+def test_is_unanswered():
+    cell = create_solution_cell("# YOUR CODE HERE", "code", "foo")
+    cell.metadata.nbgrader["checksum"] = utils.compute_checksum(cell)
+    stub = cell.source
+    assert utils.is_unanswered(cell)
+    assert utils.is_unanswered(cell, stub)
+
+    # whitespace added: the checksum no longer matches, the stub still does
+    cell.source = "# YOUR CODE HERE   \n\n"
+    assert not utils.is_unanswered(cell)
+    assert utils.is_unanswered(cell, stub)
+
+    # a real answer
+    cell.source = "x = 1"
+    assert not utils.is_unanswered(cell, stub)
+
+
+def test_determine_grade_solution_cell_with_whitespace_changes():
+    cell = create_grade_and_solution_cell("YOUR ANSWER HERE", "markdown", "foo", 3)
+    cell.metadata.nbgrader["checksum"] = utils.compute_checksum(cell)
+    stub = cell.source
+    cell.source = "YOUR  ANSWER HERE\n\n"
+    assert utils.determine_grade(cell) == (None, 3)           # without the stub: manual grading
+    assert utils.determine_grade(cell, stub_source=stub) == (0, 3)
+    cell.source = "my answer"
+    assert utils.determine_grade(cell, stub_source=stub) == (None, 3)

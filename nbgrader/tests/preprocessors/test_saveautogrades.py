@@ -292,3 +292,42 @@ class TestSaveAutoGrades(BaseTestPreprocessor):
         saveautogrades.preprocess(nb, resources)
 
         assert gradebook.find_grade("foo", "test", "ps0", "bar").auto_score == auto_score
+
+    def test_whitespace_only_changes_count_as_no_response(self, preprocessors, gradebook, resources):
+        """Is a solution cell that only differs from what students got in whitespace unanswered?"""
+        stub = create_grade_and_solution_cell("YOUR ANSWER HERE", "markdown", "foo", 2)
+        stub.metadata.nbgrader['checksum'] = compute_checksum(stub)
+        nb = new_notebook()
+        nb.cells.append(stub)
+        preprocessors[0].preprocess(nb, resources)  # SaveCells stores the source as students got it
+        gradebook.add_submission("ps0", "bar")
+
+        student = new_notebook()
+        edited = create_grade_and_solution_cell("YOUR ANSWER HERE  \n\n", "markdown", "foo", 2)
+        edited.metadata.nbgrader['checksum'] = stub.metadata.nbgrader['checksum']
+        student.cells.append(edited)
+        preprocessors[1].preprocess(student, resources)
+
+        grade = gradebook.find_grade("foo", "test", "ps0", "bar")
+        assert grade.auto_score == 0
+        assert not grade.needs_manual_grade
+        assert gradebook.find_comment("foo", "test", "ps0", "bar").auto_comment == "No response."
+
+    def test_real_answers_still_need_manual_grading(self, preprocessors, gradebook, resources):
+        stub = create_grade_and_solution_cell("YOUR ANSWER HERE", "markdown", "foo", 2)
+        stub.metadata.nbgrader['checksum'] = compute_checksum(stub)
+        nb = new_notebook()
+        nb.cells.append(stub)
+        preprocessors[0].preprocess(nb, resources)
+        gradebook.add_submission("ps0", "bar")
+
+        student = new_notebook()
+        answered = create_grade_and_solution_cell("The answer is 42", "markdown", "foo", 2)
+        answered.metadata.nbgrader['checksum'] = stub.metadata.nbgrader['checksum']
+        student.cells.append(answered)
+        preprocessors[1].preprocess(student, resources)
+
+        grade = gradebook.find_grade("foo", "test", "ps0", "bar")
+        assert grade.auto_score is None
+        assert grade.needs_manual_grade
+        assert gradebook.find_comment("foo", "test", "ps0", "bar").auto_comment is None
