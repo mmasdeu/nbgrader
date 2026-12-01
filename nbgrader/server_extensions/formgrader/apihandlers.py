@@ -1,11 +1,46 @@
 import json
+import math
 import os
+
+from typing import Any, Optional, Tuple
 
 from tornado import web
 
 from .base import BaseApiHandler, check_xsrf, check_notebook_dir
 from ...api import MissingEntry
 from ...latepenalty import get_late_penalty_plugin, update_late_penalty
+
+
+def _parse_number(data: dict, key: str) -> Optional[float]:
+    value = data.get(key, None)
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        raise ValueError("'{}' must be a number".format(key))
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ValueError("'{}' must be a number".format(key))
+    if not math.isfinite(number):
+        raise ValueError("'{}' must be a finite number".format(key))
+    return number
+
+
+def validate_manual_grade(data: Any, max_score: float) -> Tuple[Optional[float], Optional[float]]:
+    """Check the manual score and extra credit sent to the grade API.
+
+    Returns ``(manual_score, extra_credit)`` as floats (or None) and raises a
+    ``ValueError`` if they are not numbers, if the score is not between 0 and
+    ``max_score``, or if the extra credit is negative."""
+    if not isinstance(data, dict):
+        raise ValueError("expected a JSON object with 'manual_score' and 'extra_credit'")
+    manual_score = _parse_number(data, "manual_score")
+    extra_credit = _parse_number(data, "extra_credit")
+    if manual_score is not None and not (0 <= manual_score <= max_score):
+        raise ValueError("'manual_score' must be between 0 and {}".format(max_score))
+    if extra_credit is not None and extra_credit < 0:
+        raise ValueError("'extra_credit' must not be negative")
+    return manual_score, extra_credit
 
 
 class StatusHandler(BaseApiHandler):
@@ -61,9 +96,13 @@ class GradeHandler(BaseApiHandler):
         except MissingEntry:
             raise web.HTTPError(404)
 
-        data = self.get_json_body()
-        grade.manual_score = data.get("manual_score", None)
-        grade.extra_credit = data.get("extra_credit", None)
+        try:
+            manual_score, extra_credit = validate_manual_grade(self.get_json_body(), grade.max_score)
+        except ValueError as e:
+            raise web.HTTPError(400, reason="Invalid grade: {}".format(e))
+
+        grade.manual_score = manual_score
+        grade.extra_credit = extra_credit
         if grade.manual_score is None and grade.auto_score is None:
             grade.needs_manual_grade = True
         else:

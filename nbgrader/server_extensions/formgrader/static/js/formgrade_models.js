@@ -42,7 +42,7 @@ var GradeUI = Backbone.View.extend({
         if (this.$score.val() === "") {
             score = null;
         } else {
-            var val = this.$score.val();
+            var val = parseFloat(this.$score.val());
             var max_score = this.model.get("max_score");
             if (val > max_score) {
                 this.animateInvalidValue(this.$score);
@@ -58,7 +58,7 @@ var GradeUI = Backbone.View.extend({
         if (this.$extra_credit.val() == "") {
             extra_credit = null;
         } else {
-            var val = this.$extra_credit.val();
+            var val = parseFloat(this.$extra_credit.val());
             if (val < 0) {
                 this.animateInvalidValue(this.$extra_credit);
                 extra_credit = 0;
@@ -67,7 +67,15 @@ var GradeUI = Backbone.View.extend({
             }
         }
 
-        this.model.save({"manual_score": score, "extra_credit": extra_credit});
+        var that = this;
+        this.model.save({"manual_score": score, "extra_credit": extra_credit}, {
+            // the server rejected the values: show it and go back to the saved ones
+            error: function () {
+                that.animateInvalidValue(that.$score);
+                that.animateInvalidValue(that.$extra_credit);
+                that.model.fetch({success: function () { that.render(); }});
+            }
+        });
         this.render();
     },
 

@@ -262,7 +262,7 @@ instead of 0.
 - **Tests:** add parametrised cases to `nbgrader/tests/utils/` for every row of the table,
   plus the MIME-type path.
 
-### 7. Check manual scores on the server
+### ~~7. Check manual scores on the server~~ (done, see ITEM_7.md)
 
 **Problem (from reading the code).** `GradeHandler.put` saves `manual_score` and
 `extra_credit` exactly as received. The limits only exist in the browser
