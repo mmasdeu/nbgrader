@@ -16,6 +16,37 @@ from ..utils import parse_utc, temp_attrs, capture_log, as_timezone, to_numeric_
 from ..auth import Authenticator
 
 
+#: The stages an assignment goes through, in order
+ASSIGNMENT_STAGES = ["draft", "generated", "released", "collected", "autograded", "graded", "feedback"]
+
+
+def assignment_stage(
+    generated, released, releaseable, num_submissions, num_autograded,
+    num_needs_manual_grade, num_feedback
+):
+    """Work out where an assignment is in its workflow, and what the next step is.
+
+    Returns a pair ``(stage, next_step)``. ``stage`` is one of
+    :data:`ASSIGNMENT_STAGES`; ``next_step`` is one of ``generate``, ``release``,
+    ``collect``, ``autograde``, ``grade``, ``generate_feedback``,
+    ``release_feedback``, or None when there is nothing left to do (or the next
+    step is not available, e.g. releasing without an exchange).
+    """
+    if not generated:
+        return "draft", "generate"
+    if num_submissions == 0:
+        if not released:
+            return "generated", ("release" if releaseable else None)
+        return "released", ("collect" if releaseable else None)
+    if num_autograded < num_submissions:
+        return "collected", "autograde"
+    if num_needs_manual_grade > 0:
+        return "autograded", "grade"
+    if num_feedback < num_autograded:
+        return "graded", "generate_feedback"
+    return "feedback", ("release_feedback" if releaseable else None)
+
+
 class NbGraderAPI(LoggingConfigurable):
     """A high-level API for using nbgrader."""
 
@@ -385,6 +416,30 @@ class NbGraderAPI(LoggingConfigurable):
 
         # number of submissions
         assignment["num_submissions"] = len(self.get_submitted_students(assignment_id))
+
+        # where the assignment is in its workflow
+        assignment["generated"] = assignment["release_path"] is not None
+        assignment["num_autograded"] = len(self.get_autograded_students(assignment_id))
+        assignment["num_needs_manual_grade"] = 0
+        try:
+            with self.gradebook as gb:
+                assignment["num_needs_manual_grade"] = sum(
+                    1 for submission in gb.find_assignment(assignment_id).submissions
+                    if submission.needs_manual_grade)
+        except MissingEntry:
+            pass
+        assignment["num_feedback_generated"] = len(glob.glob(self.coursedir.format_path(
+            self.coursedir.feedback_directory,
+            student_id='*',
+            assignment_id=assignment_id)))
+        assignment["stage"], assignment["next_step"] = assignment_stage(
+            assignment["generated"],
+            assignment["status"] == "released",
+            assignment["releaseable"],
+            assignment["num_submissions"],
+            assignment["num_autograded"],
+            assignment["num_needs_manual_grade"],
+            assignment["num_feedback_generated"])
 
         return assignment
 

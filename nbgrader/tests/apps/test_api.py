@@ -124,7 +124,9 @@ class TestNbGraderAPI(BaseTestApp):
             'source_path', 'status', 'id', 'max_code_score', 'max_score',
             'max_written_score', 'display_duedate', 'duedate_timezone',
             'duedate_notimezone',
-            'max_task_score', 'average_task_score'])
+            'max_task_score', 'average_task_score',
+            'generated', 'num_autograded', 'num_needs_manual_grade',
+            'num_feedback_generated', 'stage', 'next_step'])
 
         default = {
             "average_code_score": 0,
@@ -145,8 +147,21 @@ class TestNbGraderAPI(BaseTestApp):
             "max_code_score": 0,
             "max_score": 0,
             "max_written_score": 0,
-            "max_task_score": 0
+            "max_task_score": 0,
+            "generated": False,
+            "num_autograded": 0,
+            "num_needs_manual_grade": 0,
+            "num_feedback_generated": 0,
+            "stage": "draft",
+            "next_step": "generate"
         }
+
+        def generated(target):
+            """The workflow fields of an assignment with a student version."""
+            target["generated"] = True
+            target["stage"] = "generated"
+            target["next_step"] = "release" if target["releaseable"] else None
+            return target
 
         # check that return value is None when there is no assignment
         a = api.get_assignment("ps1")
@@ -180,6 +195,7 @@ class TestNbGraderAPI(BaseTestApp):
         target["max_score"] = 6
         target["max_written_score"] = 1
         target["max_task_score"] = 1
+        generated(target)
         assert a == target
 
         # check that timestamps are handled correctly
@@ -211,6 +227,9 @@ class TestNbGraderAPI(BaseTestApp):
             target["max_task_score"] = 1
             target["releaseable"] = True
             target["status"] = "released"
+            generated(target)
+            target["stage"] = "released"
+            target["next_step"] = "collect"
             assert a == target
 
             run_nbgrader(["list", "ps1", "--course", "abc101", "--Exchange.root={}".format(exchange), "--remove"])
@@ -223,6 +242,7 @@ class TestNbGraderAPI(BaseTestApp):
             target["max_score"] = 6
             target["max_written_score"] = 1
             target["max_task_score"] = 1
+            generated(target)
             assert a == target
 
         # check the values once there are submissions as well
@@ -238,6 +258,9 @@ class TestNbGraderAPI(BaseTestApp):
         target["max_written_score"] = 1
         target["max_task_score"] = 1
         target["num_submissions"] = 2
+        generated(target)
+        target["stage"] = "collected"
+        target["next_step"] = "autograde"
         assert a == target
 
     @notwindows

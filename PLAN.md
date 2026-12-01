@@ -493,7 +493,7 @@ These IDs appear in the formgrader and in students' feedback.
 
 ## Phase 5: Manage Assignments page
 
-### 18. Show where each assignment is in the workflow
+### ~~18. Show where each assignment is in the workflow~~ (done, see ITEM_18.md)
 
 **Problem.** Each row has 7 action columns of icons with no labels
 (Edit, Generate, Preview, Release, Collect, Generate feedback, Release feedback). Nothing

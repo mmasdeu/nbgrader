@@ -17,6 +17,20 @@ var Assignments = Backbone.Collection.extend({
     url: base_url + "/formgrader/api/assignments"
 });
 
+// The stages of an assignment, in order (see nbgrader.apps.api.ASSIGNMENT_STAGES)
+var ASSIGNMENT_STAGES = ["draft", "generated", "released", "collected", "autograded", "graded", "feedback"];
+
+// What the "next step" button does: call a method of the view, or go to a page
+var NEXT_STEPS = {
+    generate: {label: "Generate", method: "assign"},
+    release: {label: "Release", method: "release"},
+    collect: {label: "Collect submissions", method: "collect"},
+    autograde: {label: "Autograde submissions", page: "manage_submissions"},
+    grade: {label: "Grade manually", page: "manage_submissions"},
+    generate_feedback: {label: "Generate feedback", method: "generate_feedback"},
+    release_feedback: {label: "Release feedback", method: "release_feedback"}
+};
+
 var AssignmentUI = Backbone.View.extend({
 
     events: {},
@@ -38,6 +52,7 @@ var AssignmentUI = Backbone.View.extend({
         this.$num_submissions = this.$el.find(".num-submissions");
         this.$generate_feedback = this.$el.find(".generate-feedback");
         this.$release_feedback = this.$el.find(".release-feedback");
+        this.$next_step = this.$el.find(".next-step");
 
         this.listenTo(this.model, "change", this.render);
         this.listenTo(this.model, "request", this.animateSaving);
@@ -96,6 +111,51 @@ var AssignmentUI = Backbone.View.extend({
         this.$modal_save.click(_.bind(this.save, this));
     },
 
+    // where the assignment is in its workflow, and the next thing to do
+    renderNextStep: function () {
+        var stage = this.model.get("stage");
+        if (stage === undefined || stage === null) {
+            return;
+        }
+        this.$next_step.attr("data-order", ASSIGNMENT_STAGES.indexOf(stage));
+        this.$next_step.append($("<span/>").addClass("label label-default stage").text(stage));
+        var next = NEXT_STEPS[this.model.get("next_step")];
+        if (next === undefined) {
+            return;
+        }
+        var button = $("<a/>")
+            .addClass("btn btn-xs btn-primary next-step-button")
+            .attr("href", "#")
+            .attr("title", "Next step: " + next.label)
+            .text(next.label);
+        if (next.method !== undefined) {
+            button.click(_.bind(function (event) {
+                event.preventDefault();
+                this[next.method]();
+            }, this));
+        } else {
+            button.attr("href", base_url + "/formgrader/" + next.page + "/" + this.model.get("name"));
+        }
+        this.$next_step.append(" ").append(button);
+    },
+
+    // text for the icon buttons, which have none
+    addTooltips: function () {
+        var tips = [
+            [this.$edit, "a", "Edit the assignment metadata (due date)"],
+            [this.$assign, "a", "Generate the student version"],
+            [this.$preview, "a", "Preview the student version"],
+            [this.$release, "a:has(.glyphicon-cloud-upload)", "Release to students"],
+            [this.$release, "a:has(.glyphicon-remove)", "Unrelease (remove from the exchange)"],
+            [this.$collect, "a", "Collect the submissions"],
+            [this.$generate_feedback, "a", "Generate feedback"],
+            [this.$release_feedback, "a", "Release feedback to students"]
+        ];
+        _.each(tips, function (tip) {
+            tip[0].find(tip[1]).attr("title", tip[2]);
+        });
+    },
+
     clear: function () {
         this.$name.empty();
         this.$duedate.empty();
@@ -108,10 +168,13 @@ var AssignmentUI = Backbone.View.extend({
         this.$num_submissions.empty();
         this.$generate_feedback.empty();
         this.$release_feedback.empty();
+        this.$next_step.empty();
     },
 
     render: function () {
         this.clear();
+        this.renderNextStep();
+        this.addTooltips();
 
         // assignment name
         var name = this.model.get("name")
@@ -508,6 +571,7 @@ var insertRow = function (table) {
     row.append($("<td/>").addClass("text-center num-submissions"));
     row.append($("<td/>").addClass("text-center generate-feedback"));
     row.append($("<td/>").addClass("text-center release-feedback"));
+    row.append($("<td/>").addClass("text-center next-step"));
     table.append(row)
     return row;
 };

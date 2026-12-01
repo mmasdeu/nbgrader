@@ -38,6 +38,8 @@ Manage Assignments
     <div id="collapseOne" class="panel-collapse collapse" role="tabpanel" aria-labelledby="headingOne">
       <div class="panel-body">
         <ol>
+          <li>The <b>Next Step</b> column shows how far each assignment has got (draft, generated,
+          released, collected, autograded, graded, feedback) and offers the next thing to do.</li>
           <li>To <b>create</b> an assignment, click the "Add new assignment..." button below.</li>
           <li>To <b>edit assignment files</b>, click on the name of an assignment.</li>
           <li>To <b>edit the assignment metadata</b>, click on the edit button.</li>
@@ -108,16 +110,17 @@ for instructions.
   <th class="text-center"># Submissions</th>
   <th class="text-center no-sort">Generate Feedback</th>
   <th class="text-center no-sort">Release Feedback</th>
+  <th class="text-center">Next Step</th>
 </tr>
 {%- endblock -%}
 
 {%- block table_body -%}
-<tr><td colspan="11">Loading, please wait...</td></tr>
+<tr><td colspan="12">Loading, please wait...</td></tr>
 {%- endblock -%}
 
 {%- block table_footer -%}
 <tr>
-  <td colspan="11">
+  <td colspan="12">
     <span class="glyphicon glyphicon-plus" aria-hidden="true"></span>
     <a href="#" onClick="createAssignmentModal();">Add new assignment...</a>
   </td>
