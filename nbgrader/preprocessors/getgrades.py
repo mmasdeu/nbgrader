@@ -6,6 +6,7 @@ from typing import Optional, Any, Tuple
 
 from .. import utils
 from ..api import Gradebook
+from ..latepenalty import get_late_penalty_plugin, update_late_penalty
 from . import NbGraderPreprocessor
 
 
@@ -33,7 +34,11 @@ class GetGrades(NbGraderPreprocessor):
             notebook = self.gradebook.find_submission_notebook(
                 self.notebook_id, self.assignment_id, self.student_id)
 
-            late_penalty = notebook.late_submission_penalty
+            # the score may have changed since autograding (manual grades),
+            # so recompute the penalty from the current score
+            late_penalty = update_late_penalty(
+                self.gradebook, get_late_penalty_plugin(self),
+                self.notebook_id, self.assignment_id, self.student_id, self.log)
             if late_penalty is None:
                 late_penalty = 0
             else:

@@ -184,7 +184,7 @@ still needed for other editors and for submissions already collected.
 
 ## Phase 2: Other grading bugs
 
-### 5. Recalculate late penalties after manual grading
+### ~~5. Recalculate late penalties after manual grading~~ (done, see ITEM_5.md)
 
 **Problem (verified).** `AssignLatePenalties` works out the penalty during `nbgrader autograde`,
 using `SubmittedNotebook.score` at that moment

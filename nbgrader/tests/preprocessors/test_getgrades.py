@@ -131,3 +131,28 @@ class TestGetGrades(BaseTestPreprocessor):
         assert cell.metadata.nbgrader['points'] == 1
 
         assert cell.metadata.nbgrader['comment'] is None
+
+    def test_late_penalty_uses_current_score(self, gradebook, resources):
+        """Is the late penalty computed from the score after manual grading?"""
+        import datetime
+        from traitlets.config import Config
+        config = Config({"LateSubmissionPlugin": {"penalty_method": "zero"}})
+        savecells, saveautogrades, getgrades = SaveCells(), SaveAutoGrades(), GetGrades(config=config)
+
+        gradebook.update_or_create_assignment("ps0", duedate=datetime.datetime(2015, 2, 2, 12, 0))
+        auto = create_grade_cell("hello", "code", "foo", 1)
+        auto.metadata.nbgrader['checksum'] = compute_checksum(auto)
+        manual = create_grade_and_solution_cell("answer", "markdown", "bar", 4)
+        nb = new_notebook()
+        nb.cells.extend([auto, manual])
+        savecells.preprocess(nb, resources)
+        gradebook.add_submission("ps0", "bar", timestamp=datetime.datetime(2015, 2, 2, 13, 0))
+        saveautogrades.preprocess(nb, resources)
+
+        # a grader assigns the manual grade after autograding
+        gradebook.find_grade("bar", "test", "ps0", "bar").manual_score = 4
+        gradebook.db.commit()
+
+        nb, resources = getgrades.preprocess(nb, resources)
+        assert resources['nbgrader']['late_penalty'] == 5
+        assert resources['nbgrader']['score'] == 0

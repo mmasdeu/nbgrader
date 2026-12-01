@@ -60,6 +60,10 @@ class CsvExportPlugin(ExportPlugin):
         if allstudents:
             self.log.info("Exporting only students: %s", allstudents)
 
+        # imported here to avoid a circular import
+        from ..latepenalty import get_late_penalty_plugin, update_late_penalty
+        late_plugin = get_late_penalty_plugin(self)
+
         fh = open(dest, "w")
         keys = [
             "assignment",
@@ -115,6 +119,11 @@ class CsvExportPlugin(ExportPlugin):
                     score['late_submission_penalty'] = 0.0
                     score['score'] = 0.0
                 else:
+                    # manual grades may have been added since autograding, so
+                    # recompute the penalties from the current scores
+                    for nb in submission.notebooks:
+                        update_late_penalty(
+                            gradebook, late_plugin, nb.name, assignment.name, student.id, self.log)
                     penalty = submission.late_submission_penalty
                     score['timestamp'] = submission.timestamp
                     score['raw_score'] = submission.score

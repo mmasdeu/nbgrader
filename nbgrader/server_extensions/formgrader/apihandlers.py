@@ -5,6 +5,7 @@ from tornado import web
 
 from .base import BaseApiHandler, check_xsrf, check_notebook_dir
 from ...api import MissingEntry
+from ...latepenalty import get_late_penalty_plugin, update_late_penalty
 
 
 class StatusHandler(BaseApiHandler):
@@ -68,6 +69,12 @@ class GradeHandler(BaseApiHandler):
         else:
             grade.needs_manual_grade = False
         self.gradebook.db.commit()
+
+        # the late penalty depends on the score, which has just changed
+        notebook = grade.notebook
+        update_late_penalty(
+            self.gradebook, get_late_penalty_plugin(self.api), notebook.name,
+            notebook.assignment.assignment.name, notebook.student.id, self.log)
         self.write(json.dumps(grade.to_dict()))
 
 
