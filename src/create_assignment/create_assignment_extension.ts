@@ -23,6 +23,7 @@ import {
   NBGRADER_SCHEMA_VERSION,
   ToolData
 } from './create_assignment_model';
+import { randomCellId, renewDuplicateIds } from './ids';
 
 const CSS_CELL_HEADER = 'nbgrader-CellHeader';
 const CSS_CELL_ID = 'nbgrader-CellId';
@@ -345,7 +346,7 @@ class CellWidget extends Panel {
       else {
         const nbgraderData = CellModel.getNbgraderData(this.cellModel);
         if (nbgraderData?.data.grade_id == null) {
-          toolData.id = 'cell-' + this._randomString(16);
+          toolData.id = randomCellId();
         }
         else {
           toolData.id = nbgraderData.data.grade_id;
@@ -479,16 +480,6 @@ class CellWidget extends Panel {
     label.appendChild(selectWrap);
     element.appendChild(label);
     return element;
-  }
-
-  private _randomString(length: number): string {
-    var result = '';
-    var chars = 'abcdef0123456789';
-    var i;
-    for (i = 0; i < length; i++) {
-      result += chars[Math.floor(Math.random() * chars.length)];
-    }
-    return result;
   }
 
   private _setGradeId(value: string): void {
@@ -689,8 +680,12 @@ class NotebookWidget extends Panel {
   ) {
     switch (args.type) {
       case 'add': {
-        this._addCellWidget(args.newValues[0], args.newIndex);
-      break;
+        // several cells can be added at once (e.g. by pasting)
+        args.newValues.forEach((cellModel, i) => {
+          this._addCellWidget(cellModel, args.newIndex + i);
+        });
+        this._renewDuplicateIds(args.newValues);
+        break;
       }
       case 'move': {
         const cellModel = this._notebookPanel.model.cells.get(args.newIndex)
@@ -717,6 +712,31 @@ class NotebookWidget extends Panel {
         }
       }
     }
+  }
+
+  /**
+   * Give new ids to the added cells whose nbgrader id is already used by
+   * another cell, which is what happens when a graded cell is copied.
+   */
+  private _renewDuplicateIds(added: ICellModel[]): void {
+    const addedSet = new Set(added);
+    const gradeId = (cellModel: ICellModel): string | null =>
+      CellModel.getNbgraderData(cellModel)?.data.grade_id ?? null;
+    const existing: (string | null)[] = [];
+    for (const cellModel of this._notebookPanel.model.cells) {
+      if (!addedSet.has(cellModel)) {
+        existing.push(gradeId(cellModel));
+      }
+    }
+    const fresh = renewDuplicateIds(existing, added.map(gradeId));
+    added.forEach((cellModel, i) => {
+      const newId = fresh[i];
+      if (newId !== null) {
+        const data = CellModel.getNbgraderData(cellModel);
+        data.data.grade_id = newId;
+        CellModel.setNbgraderData(data, cellModel);
+      }
+    });
   }
 
   private _addCellWidget(cellModel: ICellModel, index = undefined as number): CellWidget {

@@ -329,7 +329,7 @@ if it prints a lot first.
 - Put the name rule in one place, e.g. `nbgrader.utils.is_valid_assignment_name`, and use
   it on the server and in the `generate_assignment` command line.
 
-### 10. Handle pasted cells correctly in the Create Assignment sidebar
+### ~~10. Handle pasted cells correctly in the Create Assignment sidebar~~ (done, see ITEM_10.md)
 
 **Problem.**
 - *Several cells pasted at once (from reading the code; reproduce first).*
