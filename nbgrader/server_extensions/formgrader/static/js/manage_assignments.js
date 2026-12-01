@@ -7,6 +7,31 @@ var getDefaultDuedate = function () {
     return year + '-' + month + '-' + day + 'T00:00';
 };
 
+// A <select> with the time zones to choose from; the one of the server is the
+// first (and the default).
+var createTimezoneSelect = function (className) {
+    var supported = (typeof Intl.supportedValuesOf === "function") ? Intl.supportedValuesOf("timeZone") : [];
+    var select = $("<select/>").addClass(className);
+    timezoneChoices(default_timezone_name || "UTC", supported).forEach(function (name) {
+        select.append($("<option/>").val(name).text(name));
+    });
+    select.val(default_timezone_name || "UTC");
+    return select;
+};
+
+// A row for a table of a dialog, which shows the due date as it will be saved,
+// and keeps it up to date.
+var createDuedateConfirmation = function (duedateInput, timezoneSelect) {
+    var text = $("<small/>").addClass("duedate-confirmation text-muted");
+    var update = function () {
+        text.text(describeDuedate(duedateInput.val(), timezoneSelect.val()));
+    };
+    duedateInput.on("input change focus", update);
+    timezoneSelect.on("change", update);
+    update();
+    return $("<tr/>").append($("<td/>").attr("colspan", 2).append(text));
+};
+
 var Assignment = Backbone.Model.extend({
     idAttribute: 'name',
     urlRoot: base_url + "/formgrader/api/assignment"
@@ -80,8 +105,9 @@ var AssignmentUI = Backbone.View.extend({
 
         var timezone = $("<tr/>");
         tablebody.append(timezone);
-        timezone.append($("<td/>").addClass("align-middle").text("Timezone as UTC offset (optional)"));
-        timezone.append($("<td/>").append($("<input/>").addClass("modal-timezone").attr("type", "text")));
+        timezone.append($("<td/>").addClass("align-middle").text("Time zone"));
+        timezone.append($("<td/>").append(createTimezoneSelect("modal-timezone")));
+        tablebody.append(createDuedateConfirmation(duedate.find("input.modal-duedate"), timezone.find("select")));
 
         var footer = $("<div/>");
         footer.append($("<button/>")
@@ -105,8 +131,9 @@ var AssignmentUI = Backbone.View.extend({
                 }
             });
         }
-        this.$modal_timezone = this.$modal.find("input.modal-timezone");
-        this.$modal_timezone.val(this.model.get("duedate_timezone"));
+        // the date is shown in the time zone of the server (see NbGraderAPI.get_assignment)
+        this.$modal_timezone = this.$modal.find("select.modal-timezone");
+        this.$modal_timezone.trigger("change");
         this.$modal_save = this.$modal.find("button.save");
         this.$modal_save.click(_.bind(this.save, this));
     },
@@ -694,8 +721,9 @@ var createAssignmentModal = function () {
 
     var timezone = $("<tr/>");
     tablebody.append(timezone);
-    timezone.append($("<td/>").addClass("align-middle").text("Timezone as UTC offset (optional)"));
-    timezone.append($("<td/>").append($("<input/>").addClass("timezone").attr("type", "text")));
+    timezone.append($("<td/>").addClass("align-middle").text("Time zone"));
+    timezone.append($("<td/>").append(createTimezoneSelect("timezone")));
+    tablebody.append(createDuedateConfirmation(duedate.find("input.duedate"), timezone.find("select")));
 
     var footer = $("<div/>");
     footer.append($("<button/>")
@@ -717,8 +745,7 @@ var createAssignmentModal = function () {
             $(this).val(getDefaultDuedate());
         }
     });
-    // Pre-fill timezone from server config
-    modal.find(".timezone").val(default_timezone);
+    // the time zone of the server is already selected
 };
 
 var loadAssignments = function () {

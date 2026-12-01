@@ -185,10 +185,13 @@ class AssignmentHandler(BaseApiHandler):
 
     def _save_assignment(self, assignment_id):
         data = self.get_json_body()
-        duedate = data.get("duedate_notimezone", None)
-        timezone = data.get("duedate_timezone", None)
-        if duedate and timezone:
-            duedate = duedate + " " + timezone
+        if not isinstance(data, dict):
+            raise web.HTTPError(400, reason="Expected a JSON object")
+        try:
+            duedate = utils.build_duedate(
+                data.get("duedate_notimezone", None), data.get("duedate_timezone", None))
+        except ValueError as e:
+            raise web.HTTPError(400, reason="Invalid due date: {}".format(e))
         assignment = {"duedate": duedate}
         self.gradebook.update_or_create_assignment(assignment_id, **assignment)
         sourcedir = os.path.abspath(self.coursedir.format_path(self.coursedir.source_directory, '.', assignment_id))

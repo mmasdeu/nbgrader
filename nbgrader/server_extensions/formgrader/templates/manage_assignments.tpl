@@ -4,8 +4,10 @@
 <script>
 var url_prefix = "{{ url_prefix }}";
 var default_timezone = "{{ default_timezone }}";
+var default_timezone_name = "{{ default_timezone_name }}";
 </script>
 
+<script src="{{ base_url }}/formgrader/static/js/duedate.js"></script>
 <script src="{{ base_url }}/formgrader/static/js/manage_assignments.js"></script>
 {%- endblock -%}
 

@@ -537,7 +537,7 @@ says which step is next or why an action isn't available.
   stored in resources.
 - In `createLogModal`, show the summary table above the collapsible log.
 
-### 21. Time-zone picker and due-date confirmation
+### ~~21. Time-zone picker and due-date confirmation~~ (done, see ITEM_21.md)
 
 **Implementation.**
 - Replace the free-text "Timezone as UTC offset" box (in both the create and edit dialogs)

@@ -290,6 +290,32 @@ def parse_utc(ts: Union[datetime, str]) -> datetime:
     return ts
 
 
+_NUMERIC_TZ = re.compile(r"[+-]\d{4}")
+
+
+def build_duedate(duedate: Optional[str], timezone: Optional[str]) -> Optional[str]:
+    """Combine a due date given without time zone (e.g. ``2017-07-05T12:22``)
+    with a time zone, as a string that :func:`parse_utc` understands.
+
+    The time zone is a UTC offset (``+0200``) or a name of the IANA time zone
+    database (``Europe/Madrid``). Raises a ``ValueError`` if the time zone is not
+    known or the result is not a valid date. Without a due date, the result is
+    None.
+    """
+    if not duedate:
+        return None
+    if not timezone:
+        result = duedate
+    elif _NUMERIC_TZ.fullmatch(timezone):
+        result = duedate + " " + timezone
+    elif dateutil.tz.gettz(timezone) is not None:
+        result = duedate.replace("T", " ") + " " + timezone
+    else:
+        raise ValueError("Unknown time zone: {!r}".format(timezone))
+    parse_utc(result)  # raises a ValueError if it is not a date
+    return result
+
+
 def to_numeric_tz(timezone):
     """Converts a timezone to a format which can be read by parse_utc."""
     return as_timezone(datetime.utcnow(), timezone).strftime('%z')

@@ -519,3 +519,33 @@ def test_stderr_output_and_fail_on_stderr():
 ])
 def test_is_valid_assignment_name(name, valid):
     assert utils.is_valid_assignment_name(name) == valid
+
+
+@pytest.mark.parametrize("duedate, timezone, expected", [
+    ("2017-07-05T12:22", "Europe/Madrid", "2017-07-05 10:22:00"),    # summer time (UTC+2)
+    ("2017-01-05T12:22", "Europe/Madrid", "2017-01-05 11:22:00"),    # winter time (UTC+1)
+    ("2017-07-05T12:22", "America/Los_Angeles", "2017-07-05 19:22:00"),
+    ("2017-07-05T12:22", "UTC", "2017-07-05 12:22:00"),
+    ("2017-07-05T12:22", "+0200", "2017-07-05 10:22:00"),
+    ("2017-07-05T12:22", "-0330", "2017-07-05 15:52:00"),
+    ("2017-07-05T12:22", None, "2017-07-05 12:22:00"),
+    ("2017-07-05T12:22", "", "2017-07-05 12:22:00"),
+])
+def test_build_duedate(duedate, timezone, expected):
+    assert str(utils.parse_utc(utils.build_duedate(duedate, timezone))) == expected
+
+
+def test_build_duedate_without_date():
+    assert utils.build_duedate(None, "Europe/Madrid") is None
+    assert utils.build_duedate("", "Europe/Madrid") is None
+
+
+@pytest.mark.parametrize("duedate, timezone", [
+    ("2017-07-05T12:22", "Mars/Olympus_Mons"),
+    ("2017-07-05T12:22", "Madrid"),
+    ("not a date", "UTC"),
+    ("2017-13-45T12:22", "UTC"),
+])
+def test_build_duedate_invalid(duedate, timezone):
+    with pytest.raises(ValueError):
+        utils.build_duedate(duedate, timezone)

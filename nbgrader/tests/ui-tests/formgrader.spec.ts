@@ -865,9 +865,12 @@ test("Due date defaults", async ({ page, baseURL, request, tmpPath }) => {
   const createModal = iframe.locator('#add-assignment-modal');
   await expect(createModal).toBeVisible();
 
-  // Timezone should be pre-filled with server default
-  const timezoneValue = await createModal.locator('input.timezone').inputValue();
-  expect(timezoneValue).toMatch(/^[+-]\d{4}$/);
+  // Timezone is a list of IANA names, with the server default selected
+  const timezoneValue = await createModal.locator('select.timezone').inputValue();
+  expect(timezoneValue).toMatch(/^[A-Za-z_]+(\/[A-Za-z_+-]+)*$/);
+
+  // The due date is confirmed in words under the inputs
+  await expect(createModal.locator('.duedate-confirmation')).toContainText('No due date');
 
   // Date field should be empty before interaction
   const duedateBeforeFocus = await createModal.locator('input.duedate').inputValue();

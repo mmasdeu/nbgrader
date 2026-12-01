@@ -58,7 +58,8 @@ class ManageAssignmentsHandler(BaseHandler):
             exchange=api.exchange_root,
             exchange_missing=api.exchange_missing,
             current_config=current_config,
-            default_timezone=to_numeric_tz(api.timezone))
+            default_timezone=to_numeric_tz(api.timezone),
+            default_timezone_name=api.timezone)
         self.write(html)
 
 
