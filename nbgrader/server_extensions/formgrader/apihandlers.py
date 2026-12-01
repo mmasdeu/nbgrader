@@ -9,6 +9,7 @@ from tornado import web
 from .base import BaseApiHandler, check_xsrf, check_notebook_dir
 from ... import utils
 from ...api import MissingEntry
+from ...preview import preview_html
 from ...latepenalty import get_late_penalty_plugin, update_late_penalty
 
 
@@ -216,6 +217,24 @@ class AssignmentHandler(BaseApiHandler):
         self._save_assignment(assignment_id.strip())
 
 
+class PreviewStudentVersionHandler(BaseApiHandler):
+    @web.authenticated
+    @check_xsrf
+    @check_notebook_dir
+    def post(self):
+        """Render the student version of a notebook (sent as JSON) as HTML."""
+        data = self.get_json_body()
+        if not isinstance(data, dict) or not isinstance(data.get("notebook"), dict):
+            raise web.HTTPError(400, reason="Expected a JSON object with a 'notebook'")
+        try:
+            html = preview_html(data["notebook"], parent=self.api)
+        except Exception as e:  # the preprocessors raise plain exceptions
+            self.log.warning("Could not preview the student version: %s", e)
+            self.write(json.dumps({"success": False, "error": str(e) or type(e).__name__}))
+        else:
+            self.write(json.dumps({"success": True, "html": html}))
+
+
 class NotebookCollectionHandler(BaseApiHandler):
     @web.authenticated
     @check_xsrf
@@ -382,6 +401,7 @@ default_handlers = [
     (r"/formgrader/api/status", StatusHandler),
 
     (r"/formgrader/api/assignments", AssignmentCollectionHandler),
+    (r"/formgrader/api/preview_student_version", PreviewStudentVersionHandler),
     (r"/formgrader/api/assignment/([^/]+)", AssignmentHandler),
     (r"/formgrader/api/assignment/([^/]+)/assign", AssignHandler),
     (r"/formgrader/api/assignment/([^/]+)/unrelease", UnReleaseHandler),

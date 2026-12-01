@@ -18,6 +18,7 @@ import { ButtonExtension } from "./validate_assignment/index";
 import { pasteGuardExtension } from "./paste_guard/index";
 import { cellBadgesExtension } from "./create_assignment/badges";
 import { createAssignmentCommands } from "./create_assignment/commands";
+import { previewExtension } from "./create_assignment/preview";
 
 /**
  * The plugin IDs
@@ -433,5 +434,6 @@ export default [
   validateAssignmentExtension,
   pasteGuardExtension,
   cellBadgesExtension,
-  createAssignmentCommands
+  createAssignmentCommands,
+  previewExtension
 ]

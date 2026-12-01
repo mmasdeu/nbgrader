@@ -464,7 +464,7 @@ These IDs appear in the formgrader and in students' feedback.
   aria-label="Locked: student changes will be overwritten">`, and add a visible "locked"
   label in the badge (item 12).
 
-### 16. "Preview as student" toggle
+### ~~16. "Preview as student" toggle~~ (done, see ITEM_16.md)
 
 **Implementation.**
 - Server: add a formgrader API endpoint
