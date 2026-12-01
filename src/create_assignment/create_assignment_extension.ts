@@ -24,7 +24,8 @@ import {
   ToolData
 } from './create_assignment_model';
 import { randomCellId, renewDuplicateIds } from './ids';
-import { IIssue, ILintCell, lintNotebook } from './lint';
+import { IIssue } from './lint';
+import { lintModel } from './lint_model';
 
 const CSS_CELL_HEADER = 'nbgrader-CellHeader';
 const CSS_CELL_ID = 'nbgrader-CellId';
@@ -54,21 +55,6 @@ function showErrorDialog<T>(options: Partial<Dialog.IOptions<T>> = {}): Promise<
   const dialog = new Dialog(options);
   dialog.addClass(CSS_ERROR_DIALOG);
   return dialog.launch();
-}
-
-/**
- * Check the nbgrader cells of a notebook.
- */
-function lintModel(model: INotebookModel): IIssue[] {
-  const cells: ILintCell[] = [];
-  for (const cellModel of model.cells) {
-    cells.push({
-      cellType: cellModel.type as ILintCell['cellType'],
-      source: cellModel.sharedModel.getSource(),
-      nbgrader: (cellModel.getMetadata('nbgrader') ?? null) as unknown as ILintCell['nbgrader']
-    });
-  }
-  return lintNotebook(cells);
 }
 
 /**

@@ -1,0 +1,14 @@
+{
+  "title": "Nbgrader -> Cell badges",
+  "description": "Options of the badges that show the nbgrader settings of the cells of an assignment being created.",
+  "properties": {
+    "enabled": {
+      "type": "boolean",
+      "title": "Show nbgrader badges above the cells",
+      "description": "Show the type, points and ID of each nbgrader cell (and the problems found in it) above the cell, in notebooks that are being turned into an assignment.",
+      "default": true
+    }
+  },
+  "additionalProperties": false,
+  "type": "object"
+}

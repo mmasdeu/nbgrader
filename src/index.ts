@@ -16,6 +16,7 @@ import { CourseListWidget } from "./course_list/index";
 import { CreateAssignmentWidget } from "./create_assignment/index";
 import { ButtonExtension } from "./validate_assignment/index";
 import { pasteGuardExtension } from "./paste_guard/index";
+import { cellBadgesExtension } from "./create_assignment/badges";
 
 /**
  * The plugin IDs
@@ -429,5 +430,6 @@ export default [
   courseListExtension,
   createAssignmentExtension,
   validateAssignmentExtension,
-  pasteGuardExtension
+  pasteGuardExtension,
+  cellBadgesExtension
 ]

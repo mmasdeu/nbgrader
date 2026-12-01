@@ -193,3 +193,43 @@
 .nbgrader-CellPoints input.nbgrader-mod-invalid {
   outline: 2px solid var(--jp-error-color1);
 }
+
+/* badges above the cells of an assignment being created */
+.jp-Notebook .jp-Cell[data-nbgrader-badge]::before {
+  content: attr(data-nbgrader-badge);
+  display: block;
+  align-self: flex-start;
+  margin: 2px 0 2px var(--jp-cell-collapser-width, 8px);
+  padding: 0 8px;
+  border-radius: 3px;
+  font-size: var(--jp-ui-font-size0);
+  line-height: 18px;
+  color: var(--jp-ui-inverse-font-color1);
+  background: var(--jp-layout-color4);
+}
+
+.jp-Notebook .jp-Cell[data-nbgrader-type='manual']::before,
+.jp-Notebook .jp-Cell[data-nbgrader-type='task']::before {
+  background: var(--jp-warn-color1);
+}
+
+.jp-Notebook .jp-Cell[data-nbgrader-type='solution']::before {
+  background: var(--jp-brand-color1);
+}
+
+.jp-Notebook .jp-Cell[data-nbgrader-type='tests']::before {
+  background: var(--jp-success-color1);
+}
+
+.jp-Notebook .jp-Cell[data-nbgrader-type='readonly']::before {
+  background: var(--jp-layout-color4);
+  color: var(--jp-ui-font-color1);
+}
+
+.jp-Notebook .jp-Cell[data-nbgrader-issue='error']::before {
+  background: var(--jp-error-color1);
+}
+
+.jp-Notebook .jp-Cell[data-nbgrader-issue='warning']::before {
+  outline: 2px solid var(--jp-warn-color1);
+}

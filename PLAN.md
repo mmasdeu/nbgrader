@@ -393,7 +393,7 @@ if it prints a lot first.
 - **Tests:** Jest unit tests for `lintNotebook` (pure function, easy to test); one
   Playwright test for clicking an issue.
 
-### 12. Show nbgrader settings on the cells themselves
+### ~~12. Show nbgrader settings on the cells themselves~~ (done, see ITEM_12.md)
 
 **Problem.** The cell settings live in a separate right-hand panel, matched to cells only by
 a copied `[n]:` prompt. On long notebooks you have to scroll two lists side by side.
