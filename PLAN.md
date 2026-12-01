@@ -115,7 +115,7 @@ from its copies by comparing its `id` with the one in the released notebook.
 
   The three existing tests assert "last one wins" and need updating.
 
-### 3. Tell graders and students about pasted copies
+### ~~3. Tell graders and students about pasted copies~~ (done, see ITEM_3.md)
 
 **Problem.** A duplicate only produces a warning in the autograde log. The formgrader shows
 nothing. The student's Validate button doesn't check for copies either.

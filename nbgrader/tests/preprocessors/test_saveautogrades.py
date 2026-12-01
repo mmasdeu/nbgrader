@@ -214,3 +214,37 @@ class TestSaveAutoGrades(BaseTestPreprocessor):
 
         gradebook.db.refresh(comment)
         assert comment.auto_comment is None
+
+    def test_duplicated_answer_cell_needs_review(self, preprocessors, gradebook, resources):
+        """Is a submission with a pasted copy of an answer cell flagged for review?"""
+        cell = create_grade_and_solution_cell("hello", "markdown", "foo", 1)
+        cell.metadata.nbgrader['checksum'] = compute_checksum(cell)
+        cell.metadata['nbgrader_duplicates'] = {'copies': 2, 'ambiguous': False}
+        nb = new_notebook()
+        nb.cells.append(cell)
+        preprocessors[0].preprocess(nb, resources)
+        gradebook.add_submission("ps0", "bar")
+        nb, _ = preprocessors[1].preprocess(nb, resources)
+
+        grade = gradebook.find_grade("foo", "test", "ps0", "bar")
+        assert grade.needs_manual_grade
+        comment = gradebook.find_comment("foo", "test", "ps0", "bar")
+        assert "copied 2 time(s)" in comment.auto_comment
+        assert gradebook.find_submission_notebook("test", "ps0", "bar").flagged
+        # the marker must not leak into the autograded notebook
+        assert 'nbgrader_duplicates' not in nb.cells[0].metadata
+
+    def test_duplicated_test_cell_is_not_flagged(self, preprocessors, gradebook, resources):
+        """A copy of a test cell (whose content is restored) is harmless."""
+        cell = create_grade_cell("hello", "code", "foo", 1)
+        cell.metadata.nbgrader['checksum'] = compute_checksum(cell)
+        cell.metadata['nbgrader_duplicates'] = {'copies': 1, 'ambiguous': False}
+        nb = new_notebook()
+        nb.cells.append(cell)
+        preprocessors[0].preprocess(nb, resources)
+        gradebook.add_submission("ps0", "bar")
+        nb, _ = preprocessors[1].preprocess(nb, resources)
+
+        assert not gradebook.find_grade("foo", "test", "ps0", "bar").needs_manual_grade
+        assert not gradebook.find_submission_notebook("test", "ps0", "bar").flagged
+        assert 'nbgrader_duplicates' not in nb.cells[0].metadata

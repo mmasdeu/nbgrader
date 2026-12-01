@@ -88,3 +88,38 @@ class TestDeduplicateIds(BaseTestPreprocessor):
 
         assert 'nbgrader' not in nb.cells[0].metadata
         assert nb.cells[1].metadata.nbgrader != {}
+
+    def test_marks_kept_cell_and_labels_copies(self, preprocessor):
+        unchanged = create_solution_cell("# YOUR CODE HERE", "code", "foo")
+        unchanged.metadata.nbgrader["checksum"] = compute_checksum(unchanged)
+        answered = copy.deepcopy(unchanged)
+        answered.source = "x = 1"
+        md = create_solution_cell("answer", "markdown", "bar")
+        md.metadata.nbgrader["checksum"] = compute_checksum(md)
+        nb = new_notebook()
+        nb.cells.extend([unchanged, answered, md, copy.deepcopy(md)])
+
+        nb, _ = preprocessor.preprocess(nb, {})
+
+        assert nb.cells[1].metadata.nbgrader_duplicates == {'copies': 1, 'ambiguous': False}
+        assert nb.cells[0].source.startswith("# nbgrader: copy of cell 'foo'")
+        assert 'nbgrader_duplicates' not in nb.cells[0].metadata
+        assert nb.cells[2].metadata.nbgrader_duplicates['copies'] == 1
+        assert nb.cells[3].source.startswith("*nbgrader: copy of cell 'bar'")
+        assert nb.cells[3].source.endswith("answer")
+
+    def test_ambiguous_when_several_copies_changed(self, preprocessor):
+        a = create_solution_cell("# YOUR CODE HERE", "code", "foo")
+        a.metadata.nbgrader["checksum"] = compute_checksum(a)
+        b = copy.deepcopy(a)
+        a.source, b.source = "x = 1", "x = 2"
+        nb = new_notebook()
+        nb.cells.extend([a, b])
+        nb, _ = preprocessor.preprocess(nb, {})
+        assert nb.cells[0].metadata.nbgrader_duplicates['ambiguous']
+
+    def test_no_marker_without_duplicates(self, preprocessor):
+        nb = new_notebook()
+        nb.cells.append(create_solution_cell("hello", "code", "foo"))
+        nb, _ = preprocessor.preprocess(nb, {})
+        assert 'nbgrader_duplicates' not in nb.cells[0].metadata

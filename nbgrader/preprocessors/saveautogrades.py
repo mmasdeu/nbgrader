@@ -67,6 +67,32 @@ class SaveAutoGrades(NbGraderPreprocessor):
 
         self.gradebook.db.commit()
 
+    def _flag_duplicates(self, cell: NotebookNode, duplicates: dict) -> None:
+        """The student pasted copies of this answer cell. Only the original was
+        graded, so ask a human to have a look at the submission."""
+        grade_id = cell.metadata['nbgrader']['grade_id']
+        copies = duplicates.get('copies', 1)
+        message = (
+            "This cell was copied {} time(s) in the submission. Only one cell was "
+            "graded; please check the copies.".format(copies))
+        if duplicates.get('ambiguous'):
+            message += " Several copies had been edited, so the cell that was graded may be the wrong one."
+        self.log.warning("Cell '%s': %s", grade_id, message)
+
+        comment = self.gradebook.find_comment(
+            grade_id, self.notebook_id, self.assignment_id, self.student_id)
+        comment.auto_comment = message if not comment.auto_comment else comment.auto_comment + "\n" + message
+
+        if utils.is_grade(cell):
+            grade = self.gradebook.find_grade(
+                grade_id, self.notebook_id, self.assignment_id, self.student_id)
+            grade.needs_manual_grade = True
+
+        notebook = self.gradebook.find_submission_notebook(
+            self.notebook_id, self.assignment_id, self.student_id)
+        notebook.flagged = True
+        self.gradebook.db.commit()
+
     def preprocess_cell(self,
                         cell: NotebookNode,
                         resources: ResourcesDict,
@@ -81,5 +107,10 @@ class SaveAutoGrades(NbGraderPreprocessor):
 
         if utils.is_task(cell):
             self._add_comment(cell, resources)
+
+        # the marker is only meant for this preprocessor; never keep it
+        duplicates = cell.metadata.pop('nbgrader_duplicates', None)
+        if duplicates and utils.is_solution(cell):
+            self._flag_duplicates(cell, duplicates)
 
         return cell, resources

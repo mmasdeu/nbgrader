@@ -25,27 +25,36 @@ class DeduplicateIds(NbGraderPreprocessor):
     """
 
     def preprocess(self, nb: NotebookNode, resources: ResourcesDict) -> Tuple[NotebookNode, ResourcesDict]:
-        groups = {}
-        for idx, cell in enumerate(nb.cells):
-            if utils.is_grade(cell) or utils.is_solution(cell) or utils.is_locked(cell):
-                groups.setdefault(cell.metadata.nbgrader['grade_id'], []).append(idx)
-
-        duplicated = {k: v for k, v in groups.items() if len(v) > 1}
+        duplicated = utils.find_duplicate_cells(nb)
         if duplicated:
             gradebook = self._open_gradebook(resources)
             try:
                 for grade_id, indices in duplicated.items():
                     self.log.warning("Cell with id '%s' exists multiple times!", grade_id)
                     uid = self._source_cell_uid(gradebook, resources, grade_id)
-                    keep = self._choose_cell(nb, indices, uid)
+                    keep, ambiguous = self._choose_cell(nb, indices, uid)
                     for idx in indices:
                         if idx != keep:
-                            del nb.cells[idx].metadata['nbgrader']
+                            self._demote_copy(nb.cells[idx], grade_id)
+                    # let the autograder know, so that it can ask for a manual review
+                    nb.cells[keep].metadata['nbgrader_duplicates'] = {
+                        'copies': len(indices) - 1,
+                        'ambiguous': ambiguous
+                    }
             finally:
                 if gradebook is not None:
                     gradebook.close()
 
         return nb, resources
+
+    def _demote_copy(self, cell: NotebookNode, grade_id: str) -> None:
+        """Turn a copy into an ordinary cell, with a note saying so."""
+        del cell.metadata['nbgrader']
+        note = "nbgrader: copy of cell '{}' (this copy is not graded)".format(grade_id)
+        if cell.cell_type == 'code':
+            cell.source = "# {}\n{}".format(note, cell.source)
+        elif cell.cell_type == 'markdown':
+            cell.source = "*{}*\n\n{}".format(note, cell.source)
 
     def _open_gradebook(self, resources: ResourcesDict) -> Optional[Gradebook]:
         db_url = resources.get('nbgrader', {}).get('db_url', None)
@@ -64,12 +73,14 @@ class DeduplicateIds(NbGraderPreprocessor):
             return None
         return source_cell.cell_uid
 
-    def _choose_cell(self, nb: NotebookNode, indices: List[int], uid: Optional[str]) -> int:
+    def _choose_cell(self, nb: NotebookNode, indices: List[int], uid: Optional[str]) -> Tuple[int, bool]:
+        """Returns the index of the cell to keep, and whether the choice was
+        ambiguous (several copies of an answer cell had been changed)."""
         # 1. the cell that still has its original notebook cell id
         if uid is not None:
             for idx in indices:
                 if nb.cells[idx].get('id', None) == uid:
-                    return idx
+                    return idx, False
 
         # 2. answer cells: the one that was changed
         if utils.is_solution(nb.cells[indices[0]]):
@@ -78,8 +89,10 @@ class DeduplicateIds(NbGraderPreprocessor):
                 if nb.cells[idx].metadata.nbgrader.get('checksum', None) != utils.compute_checksum(nb.cells[idx])
             ]
             if len(changed) == 1:
-                return changed[0]
-            return changed[0] if changed else indices[0]
+                return changed[0], False
+            if len(changed) > 1:
+                return changed[0], True
+            return indices[0], False
 
         # 3. everything else: the last one
-        return indices[-1]
+        return indices[-1], False

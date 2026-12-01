@@ -187,3 +187,16 @@ class TestNbGraderValidate(BaseTestApp):
                         """))
         output = run_nbgrader(["validate", "--Execute.timeout=2", "nb1.ipynb"], stdout=True)
         assert output.splitlines()[-2].strip() == "Custom"
+
+    def test_validate_duplicated_cells(self):
+        """Does the validation report copies of graded cells?"""
+        import copy
+        import nbformat
+        self._copy_file(join("files", "submitted-unchanged.ipynb"), "dup.ipynb")
+        nb = nbformat.read("dup.ipynb", 4)
+        graded = [c for c in nb.cells if c.metadata.get("nbgrader", {}).get("grade")]
+        nb.cells.append(copy.deepcopy(graded[0]))
+        nbformat.write(nb, "dup.ipynb")
+        output = run_nbgrader(["validate", "dup.ipynb"], stdout=True)
+        assert "1 GRADED CELL(S) HAVE BEEN COPIED!" in output
+        assert "has 1 copy" in output

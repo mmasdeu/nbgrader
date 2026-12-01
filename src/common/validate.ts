@@ -32,7 +32,24 @@ export function validate(
       } else {
           data = data.value;
       }
-      if (data.type_changed !== undefined) {
+      if (data.duplicated !== undefined) {
+        isError = true;
+        for (let i=0; i<data.duplicated.length; i++) {
+          const copies = data.duplicated[i].copies;
+          var div = document.createElement('div')
+          var paragraph = document.createElement('p')
+          paragraph.innerText = `The graded cell "${data.duplicated[i].grade_id}" has ${copies} cop${copies === 1 ? 'y' : 'ies'}. ` +
+            'Only the original cell is graded. Delete the copy, or move your work into the original cell. ' +
+            'One of the copies is:';
+          div.append(paragraph);
+          body.append(div);
+          var pre = document.createElement('pre');
+          pre.innerText = data.duplicated[i].source;
+          body.append(pre);
+        }
+        body.classList.add("validation-duplicated");
+      }
+      else if (data.type_changed !== undefined) {
         isError = true;
         for (let i=0; i<data.type_changed.length; i++) {
           var div = document.createElement('div')

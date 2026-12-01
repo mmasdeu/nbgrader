@@ -58,6 +58,17 @@ class Validator(LoggingConfigurable):
         help="Warning to display when a cell's type has changed."
     ).tag(config=True)
 
+    duplicated_warning = Unicode(
+        dedent(
+            """
+            {num_duplicated} GRADED CELL(S) HAVE BEEN COPIED!
+            Only the original cells will be graded, which might not be
+            the ones you expect.
+            """
+        ).strip() + "\n",
+        help="Warning to display when graded cells have been copied."
+    ).tag(config=True)
+
     changed_warning = Unicode(
         dedent(
             """
@@ -138,6 +149,14 @@ class Validator(LoggingConfigurable):
         self.stream.write(
             "The following {} cell has changed to a {} cell:\n\n".format(
                 old_type, new_type))
+        self.stream.write(self._indent(source) + "\n\n")
+
+    def _print_duplicated(self, grade_id: str, copies: int, source: str) -> None:
+        self.stream.write("\n" + "=" * self.width + "\n")
+        self.stream.write(
+            "The graded cell '{}' has {} cop{}. Only the original cell is graded.\n"
+            "Delete the copy, or move your work into the original cell. "
+            "One of the copies is:\n\n".format(grade_id, copies, "y" if copies == 1 else "ies"))
         self.stream.write(self._indent(source) + "\n\n")
 
     def _print_changed(self, source):
@@ -308,6 +327,16 @@ class Validator(LoggingConfigurable):
             } for cell in type_changed]
             return results
 
+        # copies of graded cells (e.g. pasted by the student) make the notebook
+        # invalid, so report them before doing anything else
+        duplicated = utils.find_duplicate_cells(nb)
+        if len(duplicated) > 0:
+            return {'duplicated': [{
+                "grade_id": grade_id,
+                "source": nb.cells[indices[-1]].source.strip(),
+                "copies": len(indices) - 1
+            } for grade_id, indices in duplicated.items()]}
+
         with utils.chdir(dirname):
             nb = self._preprocess(nb)
         changed = self._get_changed_cells(nb)
@@ -339,12 +368,18 @@ class Validator(LoggingConfigurable):
 
     def validate_and_print(self, filename: str) -> None:
         results = self.validate(filename)
+        duplicated = results.get('duplicated', [])
         type_changed = results.get('type_changed', [])
         changed = results.get('changed', [])
         passed = results.get('passed', [])
         failed = results.get('failed', [])
 
-        if len(type_changed) > 0:
+        if len(duplicated) > 0:
+            self.stream.write(fill(self.duplicated_warning.format(num_duplicated=len(duplicated)), width=self.width))
+            for cell in duplicated:
+                self._print_duplicated(cell['grade_id'], cell['copies'], cell['source'])
+
+        elif len(type_changed) > 0:
             self._print_num_type_changed(len(type_changed))
             for cell in type_changed:
                 self._print_type_changed(cell['old_type'], cell['new_type'], cell['source'])

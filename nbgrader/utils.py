@@ -62,6 +62,19 @@ def is_locked(cell: NotebookNode) -> bool:
         return cell.metadata['nbgrader'].get('locked', False)
 
 
+def find_duplicate_cells(nb: NotebookNode) -> dict:
+    """Find nbgrader cells that share an id, e.g. because a student copied and
+    pasted them. Returns a dictionary mapping each duplicated ``grade_id`` to
+    the list of indices of the cells that have it (in notebook order)."""
+    groups = {}  # type: dict
+    for idx, cell in enumerate(nb.cells):
+        if is_grade(cell) or is_solution(cell) or is_locked(cell):
+            grade_id = cell.metadata.nbgrader.get('grade_id', None)
+            if grade_id is not None:
+                groups.setdefault(grade_id, []).append(idx)
+    return {grade_id: indices for grade_id, indices in groups.items() if len(indices) > 1}
+
+
 def has_failed(cell: NotebookNode) -> bool:
     """Returns True if the cell contains an output indicative of an error"""
     if not cell.cell_type == 'code':
