@@ -22,6 +22,40 @@ include the following in the ``{course_directory}/nbgrader_config.py`` file::
     c.LateSubmissionPlugin.penalty_method = 'zero'
 
 
+To penalize a percentage of the score for each day (or hour) late, use one of
+the percentage methods. For example, 10% of the score per day, never more than
+50%, with an hour of grace::
+
+    c.LateSubmissionPlugin.penalty_method = 'percent_per_day'
+    c.LateSubmissionPlugin.penalty_percent = 10
+    c.LateSubmissionPlugin.max_penalty_percent = 50
+    c.LateSubmissionPlugin.grace_period = 3600   # seconds
+
+Any part of a day (or hour) late counts as a whole one. The grace period is
+subtracted from the time late: a submission that is within it is not penalized,
+and a longer delay is counted from the end of the grace period. By default the
+percentage is taken of the score the student obtained; to take it of the points
+of the notebook instead, set ``c.LateSubmissionPlugin.penalty_base = 'max_score'``.
+A penalty is never larger than the score.
+
+The options are:
+
+``penalty_method``
+    ``'none'`` (the default), ``'zero'``, ``'percent_per_day'`` or ``'percent_per_hour'``.
+``penalty_percent``
+    The percentage per day or hour (default 10).
+``max_penalty_percent``
+    The largest percentage that can be penalized (default 100).
+``grace_period``
+    Seconds after the due date that are not penalized (default 0). It applies to
+    ``'zero'`` too.
+``penalty_base``
+    ``'score'`` (default) or ``'max_score'``.
+
+The penalty is computed from the current score, so it is updated when you
+grade manually, generate feedback or export the grades.
+
+
 Creating a plugin:
 ------------------
 
@@ -41,7 +75,9 @@ assigns a penalty of 1 point per hour late:::
 
 
 The class must inherit from ``BasePlugin`` and the ``late_submission_penalty``
-function API is described below. The module and class names are arbitrary, but
+function API is described below. The function may also take a ``max_score``
+argument (the points of the notebook); nbgrader only passes it to plugins that
+accept it, so plugins like the one above keep working. The module and class names are arbitrary, but
 need to be added to the ``{course_directory}/nbgrader_config.py`` file, for
 example:::
 

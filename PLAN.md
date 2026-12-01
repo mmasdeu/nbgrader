@@ -552,7 +552,7 @@ says which step is next or why an action isn't available.
 
 ## Phase 6: New grading features
 
-### 22. Better late-penalty options
+### ~~22. Better late-penalty options~~ (done, see ITEM_22.md)
 
 **Implementation.**
 - Extend `LateSubmissionPlugin` ([plugins/latesubmission.py](nbgrader/plugins/latesubmission.py)):

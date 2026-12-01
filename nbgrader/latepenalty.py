@@ -5,6 +5,7 @@ autograding (when a human grader assigns manual grades), so the penalty must be
 recomputed from the *current* score wherever it is used, not only while
 autograding.
 """
+import inspect
 import logging
 
 from traitlets.config import Configurable
@@ -39,6 +40,17 @@ def check_late_penalty(notebook: SubmittedNotebook, penalty: float, log: logging
     return penalty
 
 
+def _accepts_max_score(plugin: BasePlugin) -> bool:
+    """Whether the plugin can be given ``max_score``: plugins written for earlier
+    versions of nbgrader only have ``(student_id, score, total_seconds_late)``."""
+    try:
+        parameters = inspect.signature(plugin.late_submission_penalty).parameters
+    except (TypeError, ValueError):
+        return False
+    return "max_score" in parameters or any(
+        p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters.values())
+
+
 def update_late_penalty(
     gradebook: Gradebook,
     plugin: BasePlugin,
@@ -58,8 +70,9 @@ def update_late_penalty(
     if submission.total_seconds_late > 0:
         log.warning("{} is {} seconds late".format(submission, submission.total_seconds_late))
 
+        extra = {"max_score": notebook.max_score} if _accepts_max_score(plugin) else {}
         late_penalty = plugin.late_submission_penalty(
-            student_id, notebook.score, submission.total_seconds_late)
+            student_id, notebook.score, submission.total_seconds_late, **extra)
         log.warning("Late submission penalty: {}".format(late_penalty))
 
         if late_penalty is not None:
