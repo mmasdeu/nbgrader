@@ -394,6 +394,12 @@ class SourceCell(Base):
     #: using :func:`nbgrader.utils.compute_checksum`
     checksum = Column(String(128))
 
+    #: The notebook cell id (``cell["id"]``, nbformat >= 4.5) the cell had in
+    #: the source notebook. It is kept unchanged in the released notebook,
+    #: while a cell copy-pasted by a student gets a new one, so it allows
+    #: telling the original cell from its copies.
+    cell_uid = Column(String(64))
+
     #: The :class:`~nbgrader.api.Notebook` that this source cell is contained in
     notebook = relationship("Notebook", back_populates="source_cells")
 

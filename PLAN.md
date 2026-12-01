@@ -66,7 +66,7 @@ answer, one test cell, one manually graded written answer.
 
   Check that autograde succeeds and the scores are correct.
 
-### 2. Keep the original cell, not the last copy
+### ~~2. Keep the original cell, not the last copy~~ (done, see ITEM_2.md)
 
 **Problem (verified, with item 1 applied).** `DeduplicateIds` always keeps the *last*
 cell with a given ID. In the first scenario of the table, the student pastes a copy of the

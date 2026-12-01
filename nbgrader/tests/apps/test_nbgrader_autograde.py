@@ -1357,3 +1357,28 @@ class TestNbGraderAutograde(BaseTestApp):
         with Gradebook(db) as gb:
             nb = gb.find_submission_notebook("p1", "ps1", "foo")
             assert nb.score == 1
+
+    def test_pasted_copy_of_unanswered_cell_is_ignored(self, db, course_dir):
+        """The student answers the original cell; an empty pasted copy
+        (with a new notebook cell id) comes after it and must not be graded."""
+        import copy
+        self._paste_cell_setup(db, course_dir)
+
+        def modify(nb):
+            nb.cells[2].source = "my answer"
+            dup = copy.deepcopy(nb.cells[2])
+            dup.source = "YOUR ANSWER HERE"
+            dup["id"] = "pasted-copy"
+            nb.cells.insert(3, dup)
+        self._submit_modified(course_dir, modify)
+        run_nbgrader(["autograde", "ps1", "--db", db])
+
+        with Gradebook(db) as gb:
+            grade = gb.find_grade("written", "p1", "ps1", "foo")
+            # not given an automatic zero for "no response"
+            assert grade.auto_score is None
+            assert grade.needs_manual_grade
+        from nbformat import read as nbread
+        out = nbread(join(course_dir, "autograded", "foo", "ps1", "p1.ipynb"), 4)
+        kept = [c for c in out.cells if c.metadata.get("nbgrader", {}).get("grade_id") == "written"]
+        assert [c.source for c in kept] == ["my answer"]

@@ -163,7 +163,8 @@ class SaveCells(NbGraderPreprocessor):
             'cell_type': cell.cell_type,
             'locked': utils.is_locked(cell),
             'source': cell.source,
-            'checksum': cell.metadata.nbgrader.get('checksum', None)
+            'checksum': cell.metadata.nbgrader.get('checksum', None),
+            'cell_uid': cell.get('id', None)
         })
 
         self.new_source_cells[grade_id] = source_cell

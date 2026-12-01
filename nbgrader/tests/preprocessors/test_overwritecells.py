@@ -206,7 +206,7 @@ class TestOverwriteCells(BaseTestPreprocessor):
         nb.cells.append(cell)
         nb, resources = preprocessors[0].preprocess(nb, resources)
         nb, resources = preprocessors[1].preprocess(nb, resources)
-        assert 'grade_id' not in cell.metadata.nbgrader
+        assert 'nbgrader' not in cell.metadata
 
         cell = create_grade_cell("", "code", "foo", 1)
         cell.metadata.nbgrader['grade'] = False
@@ -214,7 +214,7 @@ class TestOverwriteCells(BaseTestPreprocessor):
         nb.cells.append(cell)
         nb, resources = preprocessors[0].preprocess(nb, resources)
         nb, resources = preprocessors[1].preprocess(nb, resources)
-        assert 'grade_id' not in cell.metadata.nbgrader
+        assert 'nbgrader' not in cell.metadata
 
     # Tests for adding missing cells back
     def test_add_missing_cells(self, preprocessors, resources):
