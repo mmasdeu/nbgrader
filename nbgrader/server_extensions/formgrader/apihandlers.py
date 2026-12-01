@@ -393,7 +393,14 @@ class AssignHandler(BaseApiHandler):
     @check_xsrf
     @check_notebook_dir
     def post(self, assignment_id):
-        self.write(json.dumps(self.api.generate_assignment(assignment_id)))
+        result = self.api.generate_assignment(assignment_id)
+        if result.get("success"):
+            try:
+                result["summary"] = self.api.get_assignment_summary(assignment_id)
+            except Exception:
+                # the summary is only a convenience
+                self.log.warning("Could not summarise the assignment", exc_info=True)
+        self.write(json.dumps(result))
 
 
 class UnReleaseHandler(BaseApiHandler):

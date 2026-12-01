@@ -325,6 +325,53 @@ class NbGraderAPI(LoggingConfigurable):
 
         return students
 
+    def get_assignment_summary(self, assignment_id):
+        """Summarise the graded content of an assignment, so that mistakes (a test
+        that is worth nothing, a notebook without tests) can be seen right after
+        generating it.
+
+        Returns
+        -------
+        summary: dict
+            ``{"notebooks": [...], "total": {...}}``, where each notebook (and the
+            total) has the number of ``grade_cells`` (tests and manually graded
+            answers), ``task_cells``, ``solution_cells`` and ``hidden_test_regions``
+            and the points: ``code_points`` (autograded), ``written_points``
+            (manual), ``task_points`` and ``max_score``.
+
+        """
+        # imported here to avoid importing the preprocessors at module level
+        import nbformat
+        from ..preprocessors import ClearHiddenTests
+        begin = ClearHiddenTests(parent=self).begin_test_delimeter
+
+        sourcedir = self.coursedir.format_path(
+            self.coursedir.source_directory, student_id='.', assignment_id=assignment_id)
+        keys = ["grade_cells", "task_cells", "solution_cells", "hidden_test_regions",
+                "code_points", "written_points", "task_points", "max_score"]
+        notebooks = []
+        with self.gradebook as gb:
+            for notebook in sorted(gb.find_assignment(assignment_id).notebooks, key=lambda n: n.name):
+                hidden = 0
+                path = os.path.join(sourcedir, notebook.name + ".ipynb")
+                if os.path.isfile(path):
+                    nb = nbformat.read(path, as_version=4)
+                    hidden = sum(
+                        1 for cell in nb.cells for line in cell.source.split("\n") if begin in line)
+                notebooks.append({
+                    "name": notebook.name,
+                    "grade_cells": len(notebook.grade_cells),
+                    "task_cells": len(notebook.task_cells),
+                    "solution_cells": len(notebook.solution_cells),
+                    "hidden_test_regions": hidden,
+                    "code_points": notebook.max_code_score,
+                    "written_points": notebook.max_written_score,
+                    "task_points": notebook.max_task_score,
+                    "max_score": notebook.max_score,
+                })
+        total = {key: sum(n[key] for n in notebooks) for key in keys}
+        return {"notebooks": notebooks, "total": total}
+
     def get_assignment(self, assignment_id, released=None):
         """Get information about an assignment given its name.
 

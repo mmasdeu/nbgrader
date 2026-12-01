@@ -526,7 +526,7 @@ says which step is next or why an action isn't available.
 - Button in the row's dropdown. After creating the notebook, open it in JupyterLab (the
   formgrader already links to the source folder in the same way).
 
-### 20. Summary after Generate
+### ~~20. Summary after Generate~~ (done, see ITEM_20.md)
 
 **Implementation.**
 - After a successful `/assign`, have the handler also return a summary from the gradebook:

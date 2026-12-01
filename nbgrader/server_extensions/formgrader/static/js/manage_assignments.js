@@ -366,7 +366,9 @@ var AssignmentUI = Backbone.View.extend({
                 "success-modal",
                 "Success",
                 "Successfully created the student version of '" + this.model.get("name") + "':",
-                response["log"]);
+                response["log"],
+                undefined,
+                response["summary"]);
 
         } else {
             createLogModal(

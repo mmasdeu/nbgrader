@@ -46,9 +46,43 @@ var createModal = function (id, title, body, footer) {
     return modal;
 };
 
-var createLogModal = function (id, title, message, log, error) {
+var roundPoints = function (x) {
+    return Math.round(x * 100) / 100;
+};
+
+// A table summarising the graded content of an assignment (see
+// NbGraderAPI.get_assignment_summary): one row per notebook, and a total.
+var createSummaryTable = function (summary) {
+    var table = $("<table/>").addClass("table table-condensed table-striped summary-table");
+    var head = $("<tr/>");
+    ["Notebook", "Tests / manual cells", "Tasks", "Hidden tests", "Autograded", "Manual", "Tasks pts", "Total"]
+        .forEach(function (title) { head.append($("<th/>").text(title)); });
+    table.append($("<thead/>").append(head));
+    var body = $("<tbody/>");
+    var addRow = function (name, n, bold) {
+        var row = $("<tr/>");
+        [name, n.grade_cells, n.task_cells, n.hidden_test_regions, roundPoints(n.code_points),
+         roundPoints(n.written_points), roundPoints(n.task_points), roundPoints(n.max_score)]
+            .forEach(function (value) {
+                var cell = $("<td/>").text(value);
+                row.append(bold ? cell.css("font-weight", "bold") : cell);
+            });
+        body.append(row);
+    };
+    summary.notebooks.forEach(function (n) { addRow(n.name, n, false); });
+    if (summary.notebooks.length > 1) {
+        addRow("Total", summary.total, true);
+    }
+    return table.append(body);
+};
+
+var createLogModal = function (id, title, message, log, error, summary) {
     var body = $("<div>");
     body.append($("<p/>").text(message));
+
+    if (summary && summary.notebooks && summary.notebooks.length > 0) {
+        body.append(createSummaryTable(summary));
+    }
 
     if (log) {
         var log_panel = $("<div/>").addClass("panel panel-warning");

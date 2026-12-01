@@ -875,3 +875,40 @@ class TestNbGraderAPI(BaseTestApp):
         result = api.fetch_feedback("ps2", "foo")
         assert result["success"]
         assert os.path.exists(join("ps2", "feedback", timestamp, "p2.html"))
+
+    @notwindows
+    def test_get_assignment_summary(self, api, course_dir, db, exchange):
+        """Is the graded content of a generated assignment summarised?"""
+        self._copy_file(join("files", "test.ipynb"), join(course_dir, "source", "ps1", "p1.ipynb"))
+        run_nbgrader(["generate_assignment", "ps1", "--db", db])
+
+        summary = api.get_assignment_summary("ps1")
+        notebook, = summary["notebooks"]
+        assert notebook["name"] == "p1"
+        assert notebook["code_points"] == 5
+        assert notebook["written_points"] == 1
+        assert notebook["task_points"] == 0
+        assert notebook["task_cells"] == 0
+        assert notebook["max_score"] == 6
+        assert notebook["grade_cells"] > 0
+        assert notebook["solution_cells"] > 0
+        assert summary["total"]["max_score"] == 6
+        assert summary["total"]["grade_cells"] == notebook["grade_cells"]
+
+    @notwindows
+    def test_get_assignment_summary_starter(self, api, course_dir, db, exchange):
+        """Does the summary count tasks and hidden tests?"""
+        import nbformat
+        from ...starter import starter_notebook
+        os.makedirs(join(course_dir, "source", "ps1"), exist_ok=True)
+        nbformat.write(starter_notebook(), join(course_dir, "source", "ps1", "p1.ipynb"))
+        run_nbgrader(["generate_assignment", "ps1", "--db", db])
+
+        summary = api.get_assignment_summary("ps1")
+        notebook, = summary["notebooks"]
+        assert notebook["grade_cells"] == 2  # tests + manual answer
+        assert notebook["task_cells"] == 1
+        assert notebook["solution_cells"] == 2
+        assert notebook["hidden_test_regions"] == 1
+        assert (notebook["code_points"], notebook["written_points"], notebook["task_points"]) == (2, 1, 3)
+        assert notebook["max_score"] == 6
