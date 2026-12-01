@@ -886,8 +886,12 @@ test("Due date defaults", async ({ page, baseURL, request, tmpPath }) => {
   const duedateAfterFocus = await createModal.locator('input.duedate').inputValue();
   expect(duedateAfterFocus).toBe(expectedDuedate);
 
-  // Test 3: Save without a name should dismiss the modal (no assignment created)
+  // Test 3: Save without a name should show an error and keep the modal open
   await createModal.locator('button.save').click();
+  await expect(createModal.locator('#create-error')).toBeVisible();
+  await expect(createModal.locator('#create-error')).toContainText('enter a name');
+  await createModal.locator('button:text("Cancel")').click();
+  await expect(createModal).toBeHidden();
 
   // Test 4: Create an assignment without touching the date field — should have no due date
   await iframe.click('a:text("Add new assignment...")');
@@ -900,6 +904,19 @@ test("Due date defaults", async ({ page, baseURL, request, tmpPath }) => {
   await createModal2.locator('button.save').click();
 
   // Verify the assignment shows "None" for due date
+  await expect(iframe.locator('td.duedate:text("None")')).toHaveCount(2);
+
+  // Test 5: invalid and duplicate names are rejected inside the modal
+  await iframe.click('a:text("Add new assignment...")');
+  const createModal3 = iframe.locator('#add-assignment-modal');
+  await createModal3.locator('input.name').fill('bad name!');
+  await createModal3.locator('button.save').click();
+  await expect(createModal3.locator('#create-error')).toContainText('letters, numbers');
+
+  await createModal3.locator('input.name').fill('test-no-duedate');
+  await createModal3.locator('button.save').click();
+  await expect(createModal3.locator('#create-error')).toContainText('already exists');
+  await createModal3.locator('button:text("Cancel")').click();
   await expect(iframe.locator('td.duedate:text("None")')).toHaveCount(2);
 });
 

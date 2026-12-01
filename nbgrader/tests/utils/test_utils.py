@@ -510,3 +510,12 @@ def test_stderr_output_and_fail_on_stderr():
     cell.outputs.append(new_output(output_type="error", ename="ValueError", evalue="", traceback=["x"]))
     assert utils.has_failed(cell, fail_on_stderr=False)
     assert utils.determine_grade(cell, fail_on_stderr=False) == (0, 2)
+
+
+@pytest.mark.parametrize("name, valid", [
+    ("ps1", True), ("Problem_Set-2", True), ("a", True), ("2024", True),
+    ("", False), (" ps1", False), ("ps 1", False), ("ps+1", False), ("ps1/", False),
+    ("../x", False), ("ps1.2", False), ("pseté", False), ("ps1\n", False), (None, False),
+])
+def test_is_valid_assignment_name(name, valid):
+    assert utils.is_valid_assignment_name(name) == valid

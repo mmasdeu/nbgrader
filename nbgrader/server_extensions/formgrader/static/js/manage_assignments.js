@@ -514,8 +514,14 @@ var insertRow = function (table) {
 
 var createAssignmentModal = function () {
     var modal;
+    var showError = function (message) {
+        var err = $("#create-error");
+        err.text(message);
+        err.show();
+    };
+
     var createAssignment = function () {
-        var name = modal.find(".name").val();
+        var name = modal.find(".name").val().trim();
         var duedate = modal.find(".duedate").val();
         var timezone = modal.find(".timezone").val();
         if (duedate === "") {
@@ -526,18 +532,18 @@ var createAssignmentModal = function () {
             timezone = null;
         }
         if (name === "") {
-            modal.modal('hide');
+            showError("Please enter a name for the assignment.");
             return;
         }
-        if (name.indexOf("+") != -1) {
-            var err = $("#create-error");
-            err.text("Assignment names may not include the '+' character.");
-            err.show();
+        if (!/^[A-Za-z0-9_-]+$/.test(name)) {
+            showError("Assignment names may only contain letters, numbers, hyphens and underscores.");
             return;
-        } else {
-            var err = $("#create-error");
-            err.hide();
         }
+        if (models.get(name) !== undefined) {
+            showError("An assignment named '" + name + "' already exists.");
+            return;
+        }
+        $("#create-error").hide();
 
         var model = new Assignment({
             "name": name,
@@ -547,17 +553,25 @@ var createAssignmentModal = function () {
             "collection": models
         });
 
-        var tbl = $("#main-table");
-        var row = insertRow(tbl);
-        var view = new AssignmentUI({
-            "model": model,
-            "el": row
+        // POST only creates: it fails instead of changing an existing assignment
+        model.save(null, {
+            type: "POST",
+            success: function () {
+                models.add(model);
+                var tbl = $("#main-table");
+                var row = insertRow(tbl);
+                var view = new AssignmentUI({
+                    "model": model,
+                    "el": row
+                });
+                views.push(view);
+                tbl.parent().DataTable().row.add(row).draw();
+                modal.modal('hide');
+            },
+            error: function (model, xhr) {
+                showError(xhr.statusText || "The assignment could not be created.");
+            }
         });
-        views.push(view);
-        model.save();
-        tbl.parent().DataTable().row.add(row).draw();
-
-        modal.modal('hide');
     };
 
     var body = $("<p/>")

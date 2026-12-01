@@ -304,7 +304,7 @@ if it prints a lot first.
 
 ## Phase 3: Assignment-creation bugs
 
-### 9. Validate assignment names and reject duplicates
+### ~~9. Validate assignment names and reject duplicates~~ (done, see ITEM_9.md)
 
 **Problem (from reading the code).**
 - The "Add New Assignment" dialog only rejects `+`

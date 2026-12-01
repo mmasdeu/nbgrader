@@ -7,6 +7,7 @@ from typing import Any, Optional, Tuple
 from tornado import web
 
 from .base import BaseApiHandler, check_xsrf, check_notebook_dir
+from ... import utils
 from ...api import MissingEntry
 from ...latepenalty import get_late_penalty_plugin, update_late_penalty
 
@@ -177,22 +178,42 @@ class AssignmentHandler(BaseApiHandler):
             raise web.HTTPError(404)
         self.write(json.dumps(assignment))
 
-    @web.authenticated
-    @check_xsrf
-    @check_notebook_dir
-    def put(self, assignment_id):
+    def _save_assignment(self, assignment_id):
         data = self.get_json_body()
         duedate = data.get("duedate_notimezone", None)
         timezone = data.get("duedate_timezone", None)
         if duedate and timezone:
             duedate = duedate + " " + timezone
         assignment = {"duedate": duedate}
-        assignment_id = assignment_id.strip()
         self.gradebook.update_or_create_assignment(assignment_id, **assignment)
         sourcedir = os.path.abspath(self.coursedir.format_path(self.coursedir.source_directory, '.', assignment_id))
         if not os.path.isdir(sourcedir):
             os.makedirs(sourcedir)
         self.write(json.dumps(self.api.get_assignment(assignment_id)))
+
+    @web.authenticated
+    @check_xsrf
+    @check_notebook_dir
+    def post(self, assignment_id):
+        """Create a new assignment. Unlike PUT, this refuses to touch an
+        assignment that already exists."""
+        assignment_id = assignment_id.strip()
+        if not utils.is_valid_assignment_name(assignment_id):
+            raise web.HTTPError(
+                400, reason="Invalid assignment name: use only letters, numbers, hyphens and underscores")
+        try:
+            self.gradebook.find_assignment(assignment_id)
+        except MissingEntry:
+            pass
+        else:
+            raise web.HTTPError(409, reason="An assignment named '{}' already exists".format(assignment_id))
+        self._save_assignment(assignment_id)
+
+    @web.authenticated
+    @check_xsrf
+    @check_notebook_dir
+    def put(self, assignment_id):
+        self._save_assignment(assignment_id.strip())
 
 
 class NotebookCollectionHandler(BaseApiHandler):

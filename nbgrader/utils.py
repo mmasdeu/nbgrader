@@ -32,6 +32,16 @@ else:
     pwd = None
 
 
+_VALID_ASSIGNMENT_NAME = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def is_valid_assignment_name(name: str) -> bool:
+    """Whether ``name`` is allowed as the name of a *new* assignment: letters,
+    digits, hyphens and underscores only, so that it is safe to use in URLs and
+    as a directory name. (Existing assignments with other names keep working.)"""
+    return isinstance(name, str) and _VALID_ASSIGNMENT_NAME.fullmatch(name) is not None
+
+
 def is_task(cell: NotebookNode) -> bool:
     """Returns True if the cell is a task cell."""
     if 'nbgrader' not in cell.metadata:
