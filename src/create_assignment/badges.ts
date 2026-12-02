@@ -444,14 +444,7 @@ export class CellBadges implements IDisposable {
 
     const type = document.createElement('select');
     const kernel = (this._panel.model?.getMetadata('kernelspec') as any)?.language as string | undefined;
-    // Autograded answers and tests in separate cells are for the cells that already are one
-    // (the answer of one with several tests cells, notebooks written before the question type):
-    // for a new cell, the type is "Autograded question", which has both
-    const current = this._popups.get(node)?.type;
     for (const value of ['', 'question', 'solution', 'choice', 'tests', 'manual', 'readonly']) {
-      if ((value === 'solution' || value === 'tests') && current !== value) {
-        continue;
-      }
       const option = document.createElement('option');
       option.value = value;
       option.textContent = POPUP_LABELS[value];

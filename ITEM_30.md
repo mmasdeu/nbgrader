@@ -74,13 +74,12 @@ notebook is as before: the answer cell with the box, and a tests cell with the v
   made an autograded answer again (the tests part dropped).
 - Not run: the galata specs; dark theme; Notebook 7.
 
-## Autograded answer and tests as separate cells (afterwards)
+## Autograded answer and tests as separate cells
 
-"Autograded question" replaces them for the usual case, so the popup no longer offers "Autograded
-answer" or "Autograded tests" for a cell that is not one already, and the palette commands
-`Set Cell Type: Autograded answer/tests` are gone. They are kept for the cells that already have
-those types, because the question type cannot express an answer with **several tests cells** (each with
-its own points), or a tests cell that checks several earlier cells, and notebooks written before it use
-them. "Mark Solution Region" on a plain code cell now makes an autograded question (a tests part is
-added) instead of a bare answer. Checked in a real Lab: a plain cell offers none, an existing answer
-cell offers "Autograded answer", an existing tests cell "Autograded tests".
+"Autograded question" does not replace them: it has exactly one answer and one tests part, so it cannot
+express an answer with **several tests cells** (each with its own points) or a tests cell that checks
+several earlier cells, and notebooks written before it use them. They stay in the popup and in the
+palette (`Set Cell Type: Autograded answer/tests`) for every cell. (They were hidden for new cells for a
+moment and restored.) "Mark Solution Region" on a plain code cell makes an autograded question (a tests
+part is added) rather than a bare answer cell; the popup entry for the manually graded type is "Manually
+graded answer".

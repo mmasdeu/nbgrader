@@ -33,7 +33,7 @@ changed directly in the notebook.
   notebook whose kernel language has no code stub configured, e.g. Julia, the error dialog says
   so.)
 - **One entry for manually graded cells**: "Manually graded answer" and "Manually graded task"
-  are one entry, "Manually graded", with a "Students answer" choice: *in this cell* (an answer) or
+  are one entry, "Manually graded answer", with a "Students answer" choice: *in this cell* (an answer) or
   *in cells of their own (a task)*; the second is only offered for markdown cells, as tasks are
   markdown cells. The metadata, the gradebook and the badges are unchanged (`task: true` or
   `solution + grade`); the badge still says "answer" or "task".

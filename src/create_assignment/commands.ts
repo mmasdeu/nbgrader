@@ -21,14 +21,12 @@ export const commandIDs = {
   addTask: 'nbgrader:add-task'
 };
 
-/**
- * Commands that set the nbgrader type of the active cell. Autograded answers and tests
- * as separate cells are not here (nor in the popup, unless the cell already is one):
- * "Autograded question" has both.
- */
+/** Commands that set the nbgrader type of the active cell. */
 const typeCommandIDs: { [type: string]: string } = {
   '': 'nbgrader:set-type-none',
   question: 'nbgrader:set-type-question',
+  solution: 'nbgrader:set-type-solution',
+  tests: 'nbgrader:set-type-tests',
   manual: 'nbgrader:set-type-manual',
   task: 'nbgrader:set-type-task',
   readonly: 'nbgrader:set-type-readonly'

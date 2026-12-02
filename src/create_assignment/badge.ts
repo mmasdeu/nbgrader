@@ -46,7 +46,7 @@ export const POPUP_LABELS: { [type: string]: string } = {
   solution: 'Autograded answer',
   choice: 'Multiple choice question',
   tests: 'Autograded tests',
-  manual: 'Manually graded',
+  manual: 'Manually graded answer',
   readonly: 'Read-only'
 };
 
@@ -167,7 +167,7 @@ export interface IBadgePopup {
   /**
    * The type of the cell: the type of the nbgrader tool ('' for a cell that is
    * not graded), or 'choice' for the answer cell of a multiple choice question.
-   * 'manual' and 'task' are shown as one entry of the popup, "Manually graded".
+   * 'manual' and 'task' are shown as one entry of the popup, "Manually graded answer".
    */
   type: PopupType;
   title: string;

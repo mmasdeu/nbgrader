@@ -250,14 +250,15 @@ test("multiple choice question", async ({ page, tmpPath }) => {
 });
 
 /*
- * An autograded question: the answer and its tests in one cell. Autograded answers and tests as
- * separate cells are not offered for a cell that is not one already.
+ * An autograded question: the answer and its tests in one cell (the types "Autograded answer" and
+ * "Autograded tests" for separate cells are still offered).
  */
 test("autograded question", async ({ page, tmpPath }) => {
   await openAndActivate(page, tmpPath);
   await openPopup(page);
-  await expect(page.locator(".nbgrader-BadgePopup option[value='solution']")).toHaveCount(0);
-  await expect(page.locator(".nbgrader-BadgePopup option[value='tests']")).toHaveCount(0);
+  await expect(page.locator(".nbgrader-BadgePopup option[value='solution']")).toHaveCount(1);
+  await expect(page.locator(".nbgrader-BadgePopup option[value='tests']")).toHaveCount(1);
+  await expect(page.locator(".nbgrader-BadgePopup option[value='manual']")).toHaveText("Manually graded answer");
   await selectType(page, "question");
   const metadata = await getCellMetadata(page);
   expect(metadata).toHaveProperty("solution", true);
