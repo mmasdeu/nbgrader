@@ -57,8 +57,8 @@ body[data-jp-theme-light='false'] {
 }
 
 /* badges and popups on the cells */
-.jp-Notebook .jp-Cell[data-nbgrader-type='solution'] > .nbgrader-CellBadge {
-  background: var(--nbgrader-accent);
+.jp-Notebook .jp-Cell[data-nbgrader-type='solution'] {
+  --nbgrader-cell-color: var(--nbgrader-accent);
 }
 
 .nbgrader-BadgePopup {

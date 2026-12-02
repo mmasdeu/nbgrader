@@ -194,21 +194,67 @@
   outline: 2px solid var(--jp-error-color1);
 }
 
-/* badges above the cells of an assignment being created: a button that opens a popup */
+/*
+ * The cells of an assignment being created are tinted by type (the colour
+ * covers the whole cell, edge to edge), with a coloured bar on the left, and
+ * the badge is pinned to the top right corner of the cell. It is taken out of
+ * the layout (absolute), so it can neither move the content nor end up above
+ * or below the cell whatever order JupyterLab puts the cell's children in.
+ */
+.jp-Notebook .jp-Cell[data-nbgrader-type] {
+  --nbgrader-cell-color: var(--jp-layout-color4);
+  position: relative;
+  background-color: color-mix(in srgb, var(--nbgrader-cell-color) 14%, transparent);
+  box-shadow: inset 5px 0 0 var(--nbgrader-cell-color);
+}
+
+.jp-Notebook .jp-Cell[data-nbgrader-type='manual'],
+.jp-Notebook .jp-Cell[data-nbgrader-type='task'] {
+  --nbgrader-cell-color: var(--jp-warn-color1);
+}
+
+.jp-Notebook .jp-Cell[data-nbgrader-type='solution'] {
+  --nbgrader-cell-color: var(--jp-brand-color1);
+}
+
+.jp-Notebook .jp-Cell[data-nbgrader-type='tests'] {
+  --nbgrader-cell-color: var(--jp-success-color1);
+}
+
+.jp-Notebook .jp-Cell[data-nbgrader-type='readonly'] {
+  --nbgrader-cell-color: var(--jp-layout-color4);
+}
+
+/* a cell with a problem: red bar and tint, whatever its type */
+.jp-Notebook .jp-Cell[data-nbgrader-type][data-nbgrader-issue='error'] {
+  --nbgrader-cell-color: var(--jp-error-color1);
+}
+
+.jp-Notebook .jp-Cell[data-nbgrader-issue='warning'] {
+  outline: 2px solid var(--jp-warn-color1);
+  outline-offset: -2px;
+}
+
 .jp-Notebook .jp-Cell > .nbgrader-CellBadge {
-  display: block;
-  flex: 0 0 auto;
-  align-self: flex-start;
-  margin: 2px 0 2px var(--jp-cell-collapser-width, 8px);
+  position: absolute;
+  top: 0;
+  right: 12px;
+  z-index: 2;
+  margin: 0;
   padding: 0 8px;
   border: none;
-  border-radius: 3px;
+  border-radius: 0 0 4px 4px;
   cursor: pointer;
   font-family: inherit;
   font-size: var(--jp-ui-font-size0);
   line-height: 18px;
-  color: var(--jp-ui-inverse-font-color1);
-  background: var(--jp-layout-color4);
+  color: #fff;
+  background: var(--nbgrader-cell-color);
+}
+
+/* the read-only grey needs dark text */
+.jp-Notebook .jp-Cell[data-nbgrader-type='readonly'] > .nbgrader-CellBadge {
+  color: var(--jp-ui-font-color1);
 }
 
 .jp-Notebook .jp-Cell > .nbgrader-CellBadge:hover,
@@ -216,32 +262,6 @@
   filter: brightness(1.15);
   outline: 2px solid var(--jp-ui-font-color1);
   outline-offset: 1px;
-}
-
-.jp-Notebook .jp-Cell[data-nbgrader-type='manual'] > .nbgrader-CellBadge,
-.jp-Notebook .jp-Cell[data-nbgrader-type='task'] > .nbgrader-CellBadge {
-  background: var(--jp-warn-color1);
-}
-
-.jp-Notebook .jp-Cell[data-nbgrader-type='solution'] > .nbgrader-CellBadge {
-  background: var(--jp-brand-color1);
-}
-
-.jp-Notebook .jp-Cell[data-nbgrader-type='tests'] > .nbgrader-CellBadge {
-  background: var(--jp-success-color1);
-}
-
-.jp-Notebook .jp-Cell[data-nbgrader-type='readonly'] > .nbgrader-CellBadge {
-  background: var(--jp-layout-color4);
-  color: var(--jp-ui-font-color1);
-}
-
-.jp-Notebook .jp-Cell[data-nbgrader-issue='error'] > .nbgrader-CellBadge {
-  background: var(--jp-error-color1);
-}
-
-.jp-Notebook .jp-Cell[data-nbgrader-issue='warning'] > .nbgrader-CellBadge {
-  outline: 2px solid var(--jp-warn-color1);
 }
 
 /* the popup of a badge (outside the notebook, so it does not scroll with it) */

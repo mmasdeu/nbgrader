@@ -18,9 +18,15 @@ prompt, so on long notebooks you had to scroll two lists side by side.
   (a released/student notebook) never gets them, so students do not see IDs or points that
   way. Cells without nbgrader settings get no badge.
 - New setting `schema/cell-badges.json` (`enabled`, default on) to turn the badges off.
-- The badge is a real `<button class="nbgrader-CellBadge">` inserted as the first child of the
-  cell node (so it survives JupyterLab detaching cells that are out of view), coloured by
-  data attributes (`data-nbgrader-type`, `-issue`) that the plugin sets on the cell node.
+- The whole cell is **tinted by type** (14 % of the type's colour over the full width and
+  height of the cell, plus a solid bar on its left edge), so it is clear where each cell starts
+  and ends; cells with an error turn red. This is CSS driven by `data-nbgrader-type` and
+  `-issue`, set on the cell node by the plugin, with the colour in `--nbgrader-cell-color`.
+- The badge is a real `<button class="nbgrader-CellBadge">` child of the cell node (so it survives
+  JupyterLab detaching cells that are out of view), **pinned to the top right corner of the cell
+  with `position: absolute`**. It is out of the layout, so it cannot end up above or below the
+  cell (an earlier version put it in the normal flow, where its position depended on the order
+  JupyterLab gave the cell's children) and it does not push the content down.
 - **Clicking the badge opens a popup** (`.nbgrader-BadgePopup`, appended to `document.body`
   and positioned under the badge) in which the cell can be **edited without the sidebar**:
   a type selector (code-only types disabled for markdown cells, plus "Not an nbgrader cell" to
@@ -44,6 +50,7 @@ same metadata through `CellModel`, so they stay in sync but the validation rules
 ## Tests
 
 `create_assignment_badge.spec.ts`: 5 specs for the badge text 3 for the popup content, and `create_assignment_edit.spec.ts` 7 for the edit rules (run, pass). `tsc --noEmit` is
-clean. **Not tried in JupyterLab**: that the button renders above the cell (it assumes `.jp-Cell`
-lays out its children in a column), the click, the form and its effect on the cell and sidebar, the popup position and closing, the colours in
+clean. **Not tried in JupyterLab**: that the tint and the corner badge look right on real cells (the CSS
+was checked on a mock-up in headless Chromium: six cell types, an error cell and an ordinary cell;
+the badge may overlap the top right of the editor slightly), the click, the form and its effect on the cell and sidebar, the popup position and closing, the colours in
 light/dark themes, and the update on edits.
