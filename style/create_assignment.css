@@ -378,3 +378,37 @@
   color: var(--jp-error-color1);
   font-weight: bold;
 }
+
+/* the dialog "Set up the course for Moodle" */
+.nbgrader-MoodleSetup {
+  max-width: 560px;
+  font-size: var(--jp-ui-font-size1);
+}
+
+.nbgrader-MoodleSetup-form {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 10px;
+}
+
+.nbgrader-MoodleSetup-form select,
+.nbgrader-MoodleSetup-form input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 2px 6px;
+  color: var(--jp-ui-font-color0);
+  background: var(--jp-input-background);
+  border: var(--jp-border-width) solid var(--jp-border-color1);
+}
+
+.nbgrader-MoodleSetup-warning {
+  color: var(--jp-warn-color1);
+}
+
+.nbgrader-MoodleSetup-error {
+  margin-top: 10px;
+  color: var(--jp-error-color1);
+  font-weight: bold;
+}

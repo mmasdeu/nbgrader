@@ -18,6 +18,7 @@ import { pasteGuardExtension } from "./paste_guard/index";
 import { cellBadgesExtension } from "./create_assignment/badges";
 import { createAssignmentCommands } from "./create_assignment/commands";
 import { previewExtension } from "./create_assignment/preview";
+import { MOODLE_SETUP_COMMAND, moodleSetupExtension } from "./moodle/setup";
 
 /**
  * The plugin IDs
@@ -104,6 +105,7 @@ const availableExtensionsManager: JupyterFrontEndPlugin<void> = {
 
     if (createExtension || labShell) {
       nbgraderMenu.addItem({ command: commandIDs.openCreateAssignment });
+      nbgraderMenu.addItem({ command: MOODLE_SETUP_COMMAND });
 
       if (palette) {
         palette.addItem({
@@ -395,5 +397,6 @@ export default [
   pasteGuardExtension,
   cellBadgesExtension,
   createAssignmentCommands,
-  previewExtension
+  previewExtension,
+  moodleSetupExtension
 ]

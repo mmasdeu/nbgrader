@@ -35,6 +35,16 @@ class FormgradeExtension(NbGrader):
         )
     ).tag(config=True)
 
+    def moodle_enabled(self) -> bool:
+        """The option ``moodle``, read again from the configuration files: a course that is set up while the
+        server is running (from the Nbgrader menu) works without restarting it."""
+        if self.moodle:
+            return True
+        try:
+            return bool(self.load_config().get("FormgradeExtension", {}).get("moodle", False))
+        except Exception:
+            return False
+
     debug = Bool(
         True,
         help=dedent(

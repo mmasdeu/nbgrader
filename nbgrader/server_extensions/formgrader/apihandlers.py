@@ -17,6 +17,7 @@ from ...metadata_update import upgraded_metadata
 from ...preview import preview_html
 from ...starter import TEMPLATES
 from ...latepenalty import get_late_penalty_plugin, update_late_penalty
+from ...moodle.profile import ExistsError, ProfileError, create_course, describe_course
 
 
 def _parse_number(data: dict, key: str) -> Optional[float]:
@@ -432,12 +433,45 @@ class CollectHandler(BaseApiHandler):
         self.write(json.dumps(self.api.collect(assignment_id)))
 
 
+class MoodleSetupHandler(BaseApiHandler):
+    """Set up the folder of the course for Moodle (``nbgrader moodle_init``) from the Nbgrader menu of JupyterLab.
+
+    The course is the folder where JupyterLab was started: that is where nbgrader looks for its configuration.
+    Nothing is ever deleted, and an existing configuration or header is only replaced if it is asked."""
+
+    @web.authenticated
+    @check_notebook_dir
+    def get(self):
+        self.write(json.dumps(describe_course(self.coursedir.root)))
+
+    @web.authenticated
+    @check_xsrf
+    @check_notebook_dir
+    def post(self):
+        data = self.get_json_body()
+        if not isinstance(data, dict):
+            raise web.HTTPError(400, reason="Expected a JSON object with a 'language'")
+        try:
+            written = create_course(
+                self.coursedir.root, str(data.get("language", "ca")), str(data.get("course_id", "")).strip(),
+                force=data.get("force") is True)
+        except ExistsError as e:
+            # (the message of the command line tells to use --force, which is a tick box here)
+            raise web.HTTPError(409, reason="{} {} already: nothing was changed. Tick the box to replace the "
+                                "configuration and the header (nothing else is touched).".format(
+                                    ", ".join(e.files), "exists" if len(e.files) == 1 else "exist"))
+        except ProfileError as e:
+            raise web.HTTPError(400, reason=str(e).replace("\n", " "))
+        root = self.coursedir.root
+        self.write(json.dumps({"success": True, "files": [os.path.relpath(p, root) for p in written]}))
+
+
 class MoodleHandler(BaseApiHandler):
     """Base of the handlers of the buttons that work with Moodle (see ``nbgrader.moodle``)."""
 
     def check_moodle(self, assignment_id):
         """Moodle must be enabled, and the assignment must be a name, not a path."""
-        if not self.settings['nbgrader_formgrader'].moodle:
+        if not self.settings['nbgrader_formgrader'].moodle_enabled():
             raise web.HTTPError(404, reason="Moodle is not enabled (FormgradeExtension.moodle)")
         if (not assignment_id or assignment_id != os.path.basename(assignment_id)
                 or assignment_id.startswith(".") or "\\" in assignment_id):
@@ -598,6 +632,7 @@ default_handlers = [
     (r"/formgrader/api/assignments", AssignmentCollectionHandler),
     (r"/formgrader/api/preview_student_version", PreviewStudentVersionHandler),
     (r"/formgrader/api/update_notebook_metadata", UpdateNotebookMetadataHandler),
+    (r"/formgrader/api/moodle_setup", MoodleSetupHandler),
     (r"/formgrader/api/moodle/([^/]+)/release", MoodleReleaseHandler),
     (r"/formgrader/api/moodle/([^/]+)/import", MoodleImportHandler),
     (r"/formgrader/api/moodle/([^/]+)/export", MoodleExportHandler),

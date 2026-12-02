@@ -6,6 +6,7 @@ import os
 import zipfile
 
 import nbformat
+import nbgrader
 import pytest
 
 from datetime import datetime, timezone
@@ -20,7 +21,8 @@ from ...apps import NbGraderAPI
 from ...coursedir import CourseDirectory
 from ...server_extensions.formgrader.apihandlers import MoodleHandler
 from ...moodle import (
-    LANGUAGES, PROFILES, MoodleSheet, ProfileError, SheetError, create_course, format_grade,
+    LANGUAGES, PROFILES, ExistsError, MoodleSheet, ProfileError, SheetError, create_course, describe_course,
+    format_grade, valid_course_id,
     parse_moodle_datetime, parse_submission_name)
 from ...starter import TEMPLATES, exam_ca_notebook
 from .. import run_nbgrader
@@ -241,7 +243,7 @@ class TestHandlerChecks:
 
     class Fake:
         def __init__(self, enabled):
-            self.settings = {"nbgrader_formgrader": type("Formgrader", (), {"moodle": enabled})()}
+            self.settings = {"nbgrader_formgrader": type("Formgrader", (), {"moodle_enabled": lambda self: enabled})()}
 
     def test_not_enabled(self):
         with pytest.raises(web.HTTPError) as e:
@@ -373,8 +375,44 @@ class TestInit(BaseTestApp):
         assert "--force" in str(e.value)
         assert (course / "nbgrader_config.py").read_text(encoding="utf-8") == before      # untouched
         create_course(str(course), "es", course_id="dos", force=True)
-        assert 'course_id = "dos"' in (course / "nbgrader_config.py").read_text(encoding="utf-8")
+        assert "course_id = 'dos'" in (course / "nbgrader_config.py").read_text(encoding="utf-8")
         assert (course / "source" / "work" / "mine.ipynb").read_text() == "{}"            # still there
+
+    def test_the_course_name_cannot_inject_code(self, tmp_path):
+        """The name ends up in a Python file (and the setup can be asked from the browser)."""
+        for name in ['a"; import os; os.system("x") #', "a\nb", "x" * 65, "a/b", "a'b"]:
+            assert not valid_course_id(name), name
+            with pytest.raises(ProfileError):
+                create_course(str(tmp_path / "c"), "ca", course_id=name)
+        assert not (tmp_path / "c").exists()
+        for name in ["Àlgebra Lineal 1", "MAT-101_2026", "a.b"]:
+            assert valid_course_id(name)
+        create_course(str(tmp_path / "ok"), "ca", course_id="Àlgebra Lineal")
+        namespace = {"get_config": Config}
+        exec((tmp_path / "ok" / "nbgrader_config.py").read_text(encoding="utf-8"), namespace)
+        assert namespace["c"].CourseDirectory.course_id == "Àlgebra Lineal"
+
+    def test_what_is_in_the_folder(self, tmp_path):
+        info = describe_course(str(tmp_path))
+        assert info["root"] == str(tmp_path) and info["course_id"] == tmp_path.name
+        assert not info["config_exists"] and not info["header_exists"] and not info["moodle_configured"]
+        assert set(info["languages"]) == {"ca", "es", "en"}
+        create_course(str(tmp_path), "en")
+        info = describe_course(str(tmp_path))
+        assert info["config_exists"] and info["header_exists"] and info["moodle_configured"]
+        with pytest.raises(ExistsError):          # the one that the browser shows as "already there"
+            create_course(str(tmp_path), "en")
+
+    def test_the_message_names_the_files(self, tmp_path):
+        create_course(str(tmp_path), "ca")
+        with pytest.raises(ExistsError) as both:
+            create_course(str(tmp_path), "ca")
+        assert both.value.files == ["nbgrader_config.py", os.path.join("source", "header.ipynb")]
+        assert "exist already" in str(both.value) and "exists already" not in str(both.value)
+        (tmp_path / "source" / "header.ipynb").unlink()
+        with pytest.raises(ExistsError) as one:
+            create_course(str(tmp_path), "ca")
+        assert one.value.files == ["nbgrader_config.py"] and "exists already" in str(one.value)
 
     def test_unknown_language(self, tmp_path):
         with pytest.raises(ProfileError):
@@ -384,7 +422,7 @@ class TestInit(BaseTestApp):
         monkeypatch.chdir(tmp_path)
         out = run_nbgrader(["moodle_init", "Curs", "--language=en", "--course-id=abc101"])
         assert "Wrote" in out
-        assert 'course_id = "abc101"' in (tmp_path / "Curs" / "nbgrader_config.py").read_text(encoding="utf-8")
+        assert "course_id = 'abc101'" in (tmp_path / "Curs" / "nbgrader_config.py").read_text(encoding="utf-8")
         run_nbgrader(["moodle_init", "Curs"], retcode=1)
         run_nbgrader(["moodle_init"], retcode=1)
 
@@ -409,6 +447,8 @@ class TestInit(BaseTestApp):
 
     def test_catalan_exam_in_a_uab_course(self, db, course_dir, monkeypatch):
         """With the header of the course, it gives the 24 cells of the exam of the instructor."""
+        # the tools that nbgrader starts (alembic) must find this version of nbgrader from the folder of the course
+        monkeypatch.setenv("PYTHONPATH", os.path.dirname(os.path.dirname(nbgrader.__file__)))
         create_course(course_dir, "ca")
         os.makedirs(join(course_dir, "source", "ExGen"))
         nbformat.write(exam_ca_notebook(), join(course_dir, "source", "ExGen", "examen.ipynb"))

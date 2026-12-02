@@ -1,6 +1,7 @@
 """Course profiles for ``nbgrader moodle_init``: the configuration, the header of the notebooks and a short guide, in
 Catalan (as used at the UAB), Spanish and English."""
 import os
+import re
 
 from textwrap import dedent
 from typing import Dict, List
@@ -119,10 +120,13 @@ PROFILES: Dict[str, Dict[str, str]] = {
     ),
 }
 
+#: How the languages are called, in their own language.
+LANGUAGE_NAMES = {"ca": "Català", "es": "Castellano", "en": "English"}
+
 CONFIG = '''c = get_config()
 
 # {comment_course}
-c.CourseDirectory.course_id = "{course_id}"
+c.CourseDirectory.course_id = {course_id!r}
 
 # {comment_header}
 c.IncludeHeaderFooter.header = "source/header.ipynb"
@@ -148,6 +152,37 @@ class ProfileError(Exception):
     """The course cannot be set up."""
 
 
+class ExistsError(ProfileError):
+    """There is a configuration or a header already (and nothing was changed)."""
+
+    files: List[str] = []
+
+
+#: The names a course can have: they end up in the configuration file and in the gradebook.
+_COURSE_ID = re.compile(r"^[\w\-. ]{1,64}$")
+
+
+def valid_course_id(course_id: str) -> bool:
+    """A course name is made of letters, digits, spaces, dots, hyphens and underscores (at most 64)."""
+    return bool(_COURSE_ID.match(course_id or ""))
+
+
+def describe_course(path: str) -> Dict[str, object]:
+    """What is in the folder of a course, to tell the instructor before setting it up."""
+    path = os.path.abspath(path)
+    config = os.path.join(path, "nbgrader_config.py")
+    header = os.path.join(path, "source", "header.ipynb")
+    return {
+        "root": path,
+        "course_id": os.path.basename(path.rstrip(os.sep)),
+        "config_exists": os.path.isfile(config),
+        "header_exists": os.path.isfile(header),
+        "moodle_configured": os.path.isfile(config) and "FormgradeExtension.moodle" in open(
+            config, encoding="utf-8", errors="replace").read(),
+        "languages": {code: name for code, name in LANGUAGE_NAMES.items()},
+    }
+
+
 def create_course(path: str, language: str = "ca", course_id: str = "", force: bool = False) -> List[str]:
     """Set up a course for Moodle in the directory `path`: the configuration, the header of the notebooks, the folder
     for the files of Moodle and a guide. Nothing is ever deleted: if the configuration or the header exist already,
@@ -158,15 +193,22 @@ def create_course(path: str, language: str = "ca", course_id: str = "", force: b
         raise ProfileError("Unknown language {!r}: choose one of {}".format(language, ", ".join(sorted(PROFILES))))
     texts = PROFILES[language]
     path = os.path.abspath(path)
-    course_id = course_id or os.path.basename(path)
+    course_id = course_id or os.path.basename(path.rstrip(os.sep))
+    if not valid_course_id(course_id):
+        raise ProfileError(
+            "{!r} is not a name for a course: use letters, digits, spaces, dots, hyphens and underscores "
+            "(at most 64)".format(course_id))
     config_path = os.path.join(path, "nbgrader_config.py")
     header_path = os.path.join(path, "source", "header.ipynb")
     guide_path = os.path.join(path, "README.md")
     existing = [p for p in (config_path, header_path) if os.path.exists(p)]
     if existing and not force:
-        raise ProfileError(
-            "{} exists already (nothing was changed). Use --force to replace the configuration and the header "
-            "(nothing else is touched).".format(", ".join(os.path.relpath(p, path) for p in existing)))
+        names = [os.path.relpath(p, path) for p in existing]
+        error = ExistsError(
+            "{} {} already (nothing was changed). Use --force to replace the configuration and the header "
+            "(nothing else is touched).".format(", ".join(names), "exists" if len(names) == 1 else "exist"))
+        error.files = names
+        raise error
 
     os.makedirs(os.path.join(path, "source"), exist_ok=True)
     os.makedirs(os.path.join(path, "imports"), exist_ok=True)

@@ -57,7 +57,8 @@ nbgrader reads what Moodle gives and writes what Moodle takes: `nbgrader moodle_
 submissions and the grading worksheet into `submitted/<NIU>/<assignment>/`, and `nbgrader moodle_export` writes the
 worksheet with the grades (after the late penalty) and a zip with the feedback, ready to upload. The formgrader has the
 same as buttons (*Moodle: download / import / export*, and *Autograde all* on the page of the submissions), so that the
-whole cycle is done in the browser; `nbgrader moodle_init` sets up a course folder with the UAB configuration in one command. This replaces the scripts of [moodle_nbgrader](https://github.com/mmasdeu/moodle_nbgrader).
+whole cycle is done in the browser; the menu *Nbgrader → Set Up the Course for Moodle…* (or `nbgrader moodle_init`) sets up the
+course folder with the UAB configuration. This replaces the scripts of [moodle_nbgrader](https://github.com/mmasdeu/moodle_nbgrader).
 See [the guide](nbgrader/docs/source/user_guide/moodle.rst).
 
 ### Student assignment list extension for Jupyter notebooks
@@ -167,6 +168,8 @@ When students copy and paste cells, nbgrader no longer rejects the whole submiss
 
 - `nbgrader moodle_init FOLDER` sets up a course: the UAB configuration (`nbgrader_config.py`), the header of the
   notebooks (name, last name and NIU), `imports/` and a guide, in Catalan, Spanish or English. It never deletes anything.
+  The same is in JupyterLab, in the menu **Nbgrader → Set Up the Course for Moodle…** (it sets up the folder where
+  JupyterLab was started, and the Moodle buttons appear at once, without a restart).
 - `nbgrader moodle_collect ASSIGNMENT` (built on `zip_collect`, with the plugin `MoodleCollector`) reads
   `imports/<assignment>.zip` and `.csv`; the NIU is the start of the column *ID number*; the notebook is named as the
   one of the assignment; the most recent of several uploads is used; everybody of the worksheet becomes a student; and,

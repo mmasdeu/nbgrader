@@ -69,8 +69,24 @@ to use a terminal), so the cycle was not in the browser. Fixed:
   that of the final grades and there is no separate step; the command line is unchanged.
 - The guides of `moodle_init` and of `moodle_nbgrader` say so.
 
-What still needs something outside the formgrader: the **setup of the course** (`nbgrader moodle_init`, a command; it can
-be typed in the terminal of JupyterLab, which is in the browser), and the **move of the files between the page of Moodle
+## Afterwards: the course setup in JupyterLab
+
+**Nbgrader → Set Up the Course for Moodle…** (menu and palette; `src/moodle/setup.ts`, endpoint `GET/POST
+/formgrader/api/moodle_setup`) does what `nbgrader moodle_init` does. The course is the folder where JupyterLab was
+started (nbgrader looks for `nbgrader_config.py` there, and one folder is one course: the dialog says which). It asks the
+language and the name; if the configuration or the header exist it refuses, saying so, unless the box *Replace* is ticked
+(nothing else is ever touched); what was typed is kept when it refuses, so that it can be corrected; afterwards it offers to
+open the formgrader. The Moodle buttons work at once because the formgrader now reads the option `moodle` again from the
+configuration files (`FormgradeExtension.moodle_enabled()`), so a restart is not needed.
+
+Because the setup can be asked from the browser, the name of the course is checked (letters, digits, spaces, dots, hyphens
+and underscores, at most 64) and written to the configuration as a Python string (`repr`), so that it cannot inject code
+into `nbgrader_config.py`; the endpoint takes no path (the folder is the course folder) and is protected like the others.
+Checked in a real JupyterLab with XSRF checking on, in an empty folder: the menu entry, the dialog, the files, a second
+attempt (refused, then replaced with the box), an invalid name, Spanish, a file of the user that survives, and the formgrader
+seeing the Moodle option without a restart.
+
+What still needs something outside the formgrader: the **move of the files between the page of Moodle
 and the formgrader** (the browser saves the downloads, and the import dialog asks for them). Removing that would need
 Moodle's web services (a token for the instructor), which I have not investigated and which the Campus Virtual may not
 allow.

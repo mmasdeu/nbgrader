@@ -12,7 +12,12 @@ This replaces the scripts of `moodle_nbgrader <https://github.com/mmasdeu/moodle
 Setting up a course
 -------------------
 
-::
+From JupyterLab: start it in the folder of the course (``cd AlgebraLineal; jupyter lab``) and choose **Nbgrader → Set Up the
+Course for Moodle…** (or find it in the command palette). The dialog says which folder it is (the folder where JupyterLab was
+started: that is where nbgrader looks for its configuration), asks the language and the name of the course, and writes the
+files. If there is a configuration or a header already, nothing is changed unless you tick *Replace the configuration and
+the header* (the notebooks and everything else are kept). It works at once: the Moodle buttons of the formgrader appear
+without restarting JupyterLab. The same from the command line::
 
     nbgrader moodle_init AlgebraLineal
     cd AlgebraLineal
