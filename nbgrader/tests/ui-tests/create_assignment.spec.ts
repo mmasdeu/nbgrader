@@ -250,25 +250,25 @@ test("multiple choice question", async ({ page, tmpPath }) => {
 });
 
 /*
- * Solution and tests cells, and changing one into the other.
+ * An autograded question: the answer and its tests in one cell. Autograded answers and tests as
+ * separate cells are not offered for a cell that is not one already.
  */
-test("solution and tests cells", async ({ page, tmpPath }) => {
+test("autograded question", async ({ page, tmpPath }) => {
   await openAndActivate(page, tmpPath);
   await openPopup(page);
-  await selectType(page, "solution");
-  let metadata = await getCellMetadata(page);
+  await expect(page.locator(".nbgrader-BadgePopup option[value='solution']")).toHaveCount(0);
+  await expect(page.locator(".nbgrader-BadgePopup option[value='tests']")).toHaveCount(0);
+  await selectType(page, "question");
+  const metadata = await getCellMetadata(page);
   expect(metadata).toHaveProperty("solution", true);
-  expect(metadata).toHaveProperty("grade", false);
-  expect(metadata).toHaveProperty("locked", false);
-  // a solution is not worth points: the field is hidden
-  await expect(page.locator(".nbgrader-BadgePopup input.nbgrader-BadgePopup-points")).toBeHidden();
-
-  await selectType(page, "tests");
-  metadata = await getCellMetadata(page);
-  expect(metadata).toHaveProperty("solution", false);
   expect(metadata).toHaveProperty("grade", true);
-  expect(metadata).toHaveProperty("locked", true);
+  expect(metadata).toHaveProperty("locked", false);
+  expect(metadata).toHaveProperty("points", 1);
+  await expect(page.locator(".jp-Notebook .jp-Cell").nth(0).locator(".nbgrader-CellBadge")).toContainText(
+    "Autograded question"
+  );
   await expect(page.locator(".nbgrader-BadgePopup input.nbgrader-BadgePopup-points")).toBeVisible();
+  await expect(page.locator(".jp-Notebook .jp-Cell").nth(0)).toContainText("AUTOGRADER TESTS");
 });
 
 /*
@@ -323,12 +323,12 @@ test("schema version", async ({ page, tmpPath }) => {
 /*
  * Code-only types cannot be chosen for a markdown cell.
  */
-test("markdown cells cannot be solution or tests cells", async ({ page, tmpPath }) => {
+test("markdown cells cannot be questions", async ({ page, tmpPath }) => {
   await openAndActivate(page, tmpPath);
   await page.locator(".jp-Cell .jp-InputArea-prompt").nth(0).click();
   await page.keyboard.press("m");
   await openPopup(page);
-  await expect(page.locator(".nbgrader-BadgePopup select option[value='solution']")).toBeDisabled();
-  await expect(page.locator(".nbgrader-BadgePopup select option[value='tests']")).toBeDisabled();
+  await expect(page.locator(".nbgrader-BadgePopup select option[value='question']")).toBeDisabled();
+  await expect(page.locator(".nbgrader-BadgePopup select option[value='choice']")).toBeDisabled();
   await expect(page.locator(".nbgrader-BadgePopup select option[value='manual']")).toBeEnabled();
 });
