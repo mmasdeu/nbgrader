@@ -51,10 +51,7 @@ export function describeBadge(
     return null;
   }
   const parts = [TYPE_LABELS[type]];
-  if (data.isGradable()) {
-    const points = data.getPoints();
-    parts.push(`${points} ${points === 1 ? 'pt' : 'pts'}`);
-  }
+  // the points are shown large in the margin of the cell, not in the badge
   const id = data.getGradeId();
   if (id) {
     parts.push(id);

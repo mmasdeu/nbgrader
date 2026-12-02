@@ -15,7 +15,7 @@ test.describe('cell badges', () => {
 
   test('autograded tests', () => {
     const badge = describeBadge(meta({ grade: true, grade_id: 'q1-tests', points: 2, locked: true }), 'code');
-    expect(badge).toEqual({ type: 'tests', text: 'Autograded tests · 2 pts · q1-tests 🔒' });
+    expect(badge).toEqual({ type: 'tests', text: 'Autograded tests · q1-tests 🔒' });
   });
 
   test('autograded answer: not worth points and not locked', () => {
@@ -25,7 +25,7 @@ test.describe('cell badges', () => {
 
   test('manually graded answer, one point', () => {
     const badge = describeBadge(meta({ solution: true, grade: true, grade_id: 'essay', points: 1 }), 'markdown');
-    expect(badge).toEqual({ type: 'manual', text: 'Manually graded answer · 1 pt · essay' });
+    expect(badge).toEqual({ type: 'manual', text: 'Manually graded answer · essay' });
   });
 
   test('read-only cell', () => {

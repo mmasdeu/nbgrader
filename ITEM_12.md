@@ -9,7 +9,7 @@ prompt, so on long notebooks you had to scroll two lists side by side.
 
 - New plugin `@jupyter/nbgrader:cell-badges` (`src/create_assignment/badges.ts`): for every
   cell of a notebook it shows a badge above the cell with the type, points, ID and a lock
-  mark, e.g. `Autograded tests · 2 pts · q1-tests 🔒`, colour-coded by type. It updates (after
+  mark, e.g. `Autograded tests · q1-tests 🔒`, colour-coded by type. It updates (after
   200 ms) when the notebook changes, so it follows edits of the sidebar, and also marks the
   problems found by the item 11 checks (red badge for an error, amber outline for a warning).
 - `src/create_assignment/badge.ts`: the text and type of a badge (pure, tested).
@@ -22,7 +22,7 @@ prompt, so on long notebooks you had to scroll two lists side by side.
   height of the cell, plus a solid bar on its left edge), so it is clear where each cell starts
   and ends; cells with an error turn red. This is CSS driven by `data-nbgrader-type` and
   `-issue`, set on the cell node by the plugin, with the colour in `--nbgrader-cell-color`.
-- **Points are shown large in the left margin**: a cell that is worth points (autograded tests,
+- **Points are shown large in the left margin** (and no longer in the badge text): a cell that is worth points (autograded tests,
   manual answers, tasks) has its points as a 26 px bold number with "PTS" below it, in the colour
   of its type, level with the middle of the cell (`.nbgrader-CellPointsLabel`). Typed cells get a
   64 px margin on the left for it, so cells without points keep the same alignment; ordinary
