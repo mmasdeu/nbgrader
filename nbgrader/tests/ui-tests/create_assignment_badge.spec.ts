@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { describeBadge, describePoints, pointsBreakdown, TYPE_HELP, TYPE_LABELS } from '../../../src/create_assignment/badge';
+import { describeBadge, describePoints, describePopup, pointsBreakdown, TYPE_HELP, TYPE_LABELS } from '../../../src/create_assignment/badge';
 import { NbgraderMetadata } from '../../../src/create_assignment/create_assignment_model';
 
 // These test the text of the badges only; they don't need a browser.
@@ -57,5 +57,37 @@ test.describe('cell badges', () => {
     ]);
     expect(points).toEqual({ autograded: 3.5, manual: 3, tasks: 4, total: 10.5 });
     expect(describePoints(points)).toBe('Autograded 3.5 · Manual 3 · Tasks 4');
+  });
+});
+
+test.describe('badge popups', () => {
+  test('cells without nbgrader settings have no popup', () => {
+    expect(describePopup(null, 'code')).toBeNull();
+    expect(describePopup(meta({ grade: false, solution: false, locked: false }), 'code')).toBeNull();
+  });
+
+  test('autograded tests', () => {
+    const popup = describePopup(meta({ grade: true, grade_id: 'q1-tests', points: 2, locked: true }), 'code', [
+      'Points must be positive'
+    ]);
+    expect(popup).toEqual({
+      title: TYPE_LABELS.tests,
+      help: TYPE_HELP.tests,
+      rows: [
+        { label: 'Type', value: TYPE_LABELS.tests },
+        { label: 'ID', value: 'q1-tests' },
+        { label: 'Points', value: '2' },
+        { label: 'Students', value: 'cannot edit this cell 🔒' }
+      ],
+      issues: ['Points must be positive']
+    });
+  });
+
+  test('an answer is not worth points and has no id yet', () => {
+    const popup = describePopup(meta({ solution: true, grade: false, locked: false }), 'code');
+    expect(popup!.rows.map(row => row.label)).toEqual(['Type', 'ID', 'Students']);
+    expect(popup!.rows[1].value).toBe('(none)');
+    expect(popup!.rows[2].value).toBe('can edit this cell');
+    expect(popup!.issues).toEqual([]);
   });
 });

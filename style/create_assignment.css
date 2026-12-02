@@ -194,44 +194,100 @@
   outline: 2px solid var(--jp-error-color1);
 }
 
-/* badges above the cells of an assignment being created */
-.jp-Notebook .jp-Cell[data-nbgrader-badge]::before {
-  content: attr(data-nbgrader-badge);
+/* badges above the cells of an assignment being created: a button that opens a popup */
+.jp-Notebook .jp-Cell > .nbgrader-CellBadge {
   display: block;
+  flex: 0 0 auto;
   align-self: flex-start;
   margin: 2px 0 2px var(--jp-cell-collapser-width, 8px);
   padding: 0 8px;
+  border: none;
   border-radius: 3px;
+  cursor: pointer;
+  font-family: inherit;
   font-size: var(--jp-ui-font-size0);
   line-height: 18px;
   color: var(--jp-ui-inverse-font-color1);
   background: var(--jp-layout-color4);
 }
 
-.jp-Notebook .jp-Cell[data-nbgrader-type='manual']::before,
-.jp-Notebook .jp-Cell[data-nbgrader-type='task']::before {
+.jp-Notebook .jp-Cell > .nbgrader-CellBadge:hover,
+.jp-Notebook .jp-Cell > .nbgrader-CellBadge:focus-visible {
+  filter: brightness(1.15);
+  outline: 2px solid var(--jp-ui-font-color1);
+  outline-offset: 1px;
+}
+
+.jp-Notebook .jp-Cell[data-nbgrader-type='manual'] > .nbgrader-CellBadge,
+.jp-Notebook .jp-Cell[data-nbgrader-type='task'] > .nbgrader-CellBadge {
   background: var(--jp-warn-color1);
 }
 
-.jp-Notebook .jp-Cell[data-nbgrader-type='solution']::before {
+.jp-Notebook .jp-Cell[data-nbgrader-type='solution'] > .nbgrader-CellBadge {
   background: var(--jp-brand-color1);
 }
 
-.jp-Notebook .jp-Cell[data-nbgrader-type='tests']::before {
+.jp-Notebook .jp-Cell[data-nbgrader-type='tests'] > .nbgrader-CellBadge {
   background: var(--jp-success-color1);
 }
 
-.jp-Notebook .jp-Cell[data-nbgrader-type='readonly']::before {
+.jp-Notebook .jp-Cell[data-nbgrader-type='readonly'] > .nbgrader-CellBadge {
   background: var(--jp-layout-color4);
   color: var(--jp-ui-font-color1);
 }
 
-.jp-Notebook .jp-Cell[data-nbgrader-issue='error']::before {
+.jp-Notebook .jp-Cell[data-nbgrader-issue='error'] > .nbgrader-CellBadge {
   background: var(--jp-error-color1);
 }
 
-.jp-Notebook .jp-Cell[data-nbgrader-issue='warning']::before {
+.jp-Notebook .jp-Cell[data-nbgrader-issue='warning'] > .nbgrader-CellBadge {
   outline: 2px solid var(--jp-warn-color1);
+}
+
+/* the popup of a badge (outside the notebook, so it does not scroll with it) */
+.nbgrader-BadgePopup {
+  position: fixed;
+  z-index: 10000;
+  box-sizing: border-box;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  padding: 10px 14px;
+  border: 1px solid var(--jp-border-color1);
+  border-radius: 4px;
+  box-shadow: var(--jp-elevation-z6);
+  font-size: var(--jp-ui-font-size1);
+  color: var(--jp-ui-font-color1);
+  background: var(--jp-layout-color1);
+}
+
+.nbgrader-BadgePopup-title {
+  font-weight: bold;
+}
+
+.nbgrader-BadgePopup p {
+  margin: 6px 0;
+  color: var(--jp-ui-font-color2);
+}
+
+.nbgrader-BadgePopup dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 6px 0 0;
+}
+
+.nbgrader-BadgePopup dt {
+  color: var(--jp-ui-font-color2);
+}
+
+.nbgrader-BadgePopup dd {
+  margin: 0;
+}
+
+.nbgrader-BadgePopup-issues {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--jp-error-color1);
 }
 
 .nbgrader-CellTypeHelp {

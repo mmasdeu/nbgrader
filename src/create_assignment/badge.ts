@@ -113,3 +113,45 @@ export function pointsBreakdown(
 export function describePoints(points: IPointsBreakdown): string {
   return `Autograded ${points.autograded} · Manual ${points.manual} · Tasks ${points.tasks}`;
 }
+
+/**
+ * What the popup of a badge shows about a cell.
+ */
+export interface IBadgePopup {
+  title: string;
+  /** What this kind of cell means for the students. */
+  help: string;
+  /** The settings of the cell, as label/value pairs. */
+  rows: { label: string; value: string }[];
+  /** The problems of the cell (messages of the checks). */
+  issues: string[];
+}
+
+/**
+ * Describe the nbgrader settings of a cell in full, for the popup that opens
+ * when its badge is clicked. Returns null for cells without nbgrader settings.
+ */
+export function describePopup(
+  data: NbgraderMetadata | null,
+  cellType: nbformat.CellType,
+  issues: string[] = []
+): IBadgePopup | null {
+  if (data === null) {
+    return null;
+  }
+  const type = data.getType(cellType);
+  if (type === '') {
+    return null;
+  }
+  const rows = [{ label: 'Type', value: TYPE_LABELS[type] }];
+  rows.push({ label: 'ID', value: data.getGradeId() || '(none)' });
+  if (data.isGradable()) {
+    const points = data.getPoints();
+    rows.push({ label: 'Points', value: `${points}` });
+  }
+  rows.push({
+    label: 'Students',
+    value: data.isLocked() ? 'cannot edit this cell 🔒' : 'can edit this cell'
+  });
+  return { title: TYPE_LABELS[type], help: TYPE_HELP[type], rows, issues };
+}

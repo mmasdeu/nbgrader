@@ -4,7 +4,7 @@ import { INotebookModel, INotebookTracker, NotebookPanel } from '@jupyterlab/not
 import { ISettingRegistry } from '@jupyterlab/settingregistry';
 import { IDisposable, DisposableDelegate } from '@lumino/disposable';
 
-import { describeBadge } from './badge';
+import { describeBadge, describePopup, IBadgePopup } from './badge';
 import { CellModel } from './create_assignment_model';
 import { lintModel } from './lint_model';
 
@@ -43,6 +43,7 @@ class CellBadges implements IDisposable {
       return;
     }
     this._disposed = true;
+    this._closePopup();
     if (this._timer !== null) {
       window.clearTimeout(this._timer);
     }
@@ -84,14 +85,24 @@ class CellBadges implements IDisposable {
       const badge = show
         ? describeBadge(CellModel.getNbgraderData(widget.model), widget.model.type)
         : null;
-      if (badge === null) {
-        delete node.dataset.nbgraderBadge;
-        delete node.dataset.nbgraderType;
-      } else {
-        node.dataset.nbgraderBadge = badge.text;
-        node.dataset.nbgraderType = badge.type;
-      }
       const cellIssues = issues.filter(issue => issue.index === index);
+      if (badge === null) {
+        delete node.dataset.nbgraderType;
+        this._removeButton(node);
+      } else {
+        node.dataset.nbgraderType = badge.type;
+        this._button(node).textContent = badge.text;
+      }
+      this._popups.set(
+        node,
+        badge === null
+          ? null
+          : describePopup(
+              CellModel.getNbgraderData(widget.model),
+              widget.model.type,
+              cellIssues.map(issue => issue.message)
+            )
+      );
       if (cellIssues.some(issue => issue.severity === 'error')) {
         node.dataset.nbgraderIssue = 'error';
       } else if (cellIssues.length > 0) {
@@ -99,18 +110,122 @@ class CellBadges implements IDisposable {
       } else {
         delete node.dataset.nbgraderIssue;
       }
-      if (cellIssues.length > 0 && badge !== null) {
-        node.dataset.nbgraderIssueText = cellIssues.map(issue => issue.message).join(' ');
-      } else {
-        delete node.dataset.nbgraderIssueText;
-      }
     });
+    // the popup of the badge that is open shows the current settings
+    if (this._open !== null) {
+      const { node, popup } = this._open;
+      if (this._popups.get(node)) {
+        this._fill(popup, this._popups.get(node)!);
+      } else {
+        this._closePopup();
+      }
+    }
+  }
+
+  /** The badge button of a cell, created when the cell first gets a badge. */
+  private _button(node: HTMLElement): HTMLButtonElement {
+    let button = node.querySelector(':scope > .nbgrader-CellBadge') as HTMLButtonElement | null;
+    if (button === null) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'nbgrader-CellBadge';
+      button.setAttribute('aria-haspopup', 'dialog');
+      button.title = 'Click for details about this cell';
+      button.addEventListener('click', event => {
+        event.stopPropagation();
+        this._toggle(node, button!);
+      });
+      node.insertBefore(button, node.firstChild);
+    }
+    return button;
+  }
+
+  private _removeButton(node: HTMLElement): void {
+    node.querySelector(':scope > .nbgrader-CellBadge')?.remove();
+  }
+
+  private _toggle(node: HTMLElement, button: HTMLElement): void {
+    const reopen = this._open === null || this._open.node !== node;
+    this._closePopup();
+    const description = this._popups.get(node);
+    if (!reopen || !description) {
+      return;
+    }
+    const popup = document.createElement('div');
+    popup.className = 'nbgrader-BadgePopup';
+    popup.setAttribute('role', 'dialog');
+    popup.setAttribute('aria-label', 'nbgrader cell settings');
+    popup.tabIndex = -1;
+    this._fill(popup, description);
+    document.body.appendChild(popup);
+    const rect = button.getBoundingClientRect();
+    popup.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - popup.offsetWidth - 8))}px`;
+    popup.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - popup.offsetHeight - 8)}px`;
+    this._open = { node, popup };
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== 'Escape') {
+        return;
+      }
+      if (event instanceof MouseEvent && popup.contains(event.target as Node)) {
+        return;
+      }
+      this._closePopup();
+    };
+    document.addEventListener('mousedown', close, true);
+    document.addEventListener('keydown', close, true);
+    document.addEventListener('scroll', close, true);
+    this._unlisten = () => {
+      document.removeEventListener('mousedown', close, true);
+      document.removeEventListener('keydown', close, true);
+      document.removeEventListener('scroll', close, true);
+    };
+    popup.focus();
+  }
+
+  private _fill(popup: HTMLElement, description: IBadgePopup): void {
+    popup.textContent = '';
+    const title = document.createElement('div');
+    title.className = 'nbgrader-BadgePopup-title';
+    title.textContent = description.title;
+    popup.appendChild(title);
+    const help = document.createElement('p');
+    help.textContent = description.help;
+    popup.appendChild(help);
+    const list = document.createElement('dl');
+    for (const row of description.rows) {
+      const term = document.createElement('dt');
+      term.textContent = row.label;
+      const value = document.createElement('dd');
+      value.textContent = row.value;
+      list.append(term, value);
+    }
+    popup.appendChild(list);
+    if (description.issues.length > 0) {
+      const issues = document.createElement('ul');
+      issues.className = 'nbgrader-BadgePopup-issues';
+      for (const message of description.issues) {
+        const item = document.createElement('li');
+        item.textContent = message;
+        issues.appendChild(item);
+      }
+      popup.appendChild(issues);
+    }
+  }
+
+  private _closePopup(): void {
+    this._unlisten?.();
+    this._unlisten = null;
+    this._open?.popup.remove();
+    this._open = null;
   }
 
   private _panel: NotebookPanel;
   private _enabled: () => boolean;
   private _timer: number | null = null;
   private _disposed = false;
+  private _popups = new WeakMap<HTMLElement, IBadgePopup | null>();
+  private _open: { node: HTMLElement; popup: HTMLElement } | null = null;
+  private _unlisten: (() => void) | null = null;
 }
 
 class BadgesExtension implements DocumentRegistry.IWidgetExtension<NotebookPanel, INotebookModel> {
