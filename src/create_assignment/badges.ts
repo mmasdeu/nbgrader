@@ -21,6 +21,9 @@ import { suggestId } from './ids';
 import { IIssue } from './lint';
 import { idCells, lintModel } from './lint_model';
 import { NotebookGuard } from './notebook_guard';
+import { PREVIEW_COMMAND } from './preview';
+
+type CommandRegistry = JupyterFrontEnd['commands'];
 
 export const CELL_BADGES_PLUGIN_ID = '@jupyter/nbgrader:cell-badges';
 
@@ -74,7 +77,7 @@ class ToolbarTextButton extends Widget {
  * JupyterLab detaches the cells that are out of view.
  */
 export class CellBadges implements IDisposable {
-  constructor(panel: NotebookPanel, enabled: () => boolean) {
+  constructor(panel: NotebookPanel, enabled: () => boolean, commands: CommandRegistry) {
     this._panel = panel;
     this._enabled = enabled;
     this._toggle = new ToolbarTextButton('nbgrader-AuthoringToggle', () => {
@@ -88,6 +91,11 @@ export class CellBadges implements IDisposable {
       panel.toolbar.addItem('nbgrader-authoring', this._toggle);
     }
     panel.toolbar.insertAfter('nbgrader-authoring', 'nbgrader-summary', this._summary);
+    this._studentView = new ToolbarTextButton('nbgrader-StudentView', () => {
+      commands.execute(PREVIEW_COMMAND).catch(reason => console.error('Student view failed', reason));
+    });
+    this._studentView.setText('Student view', 'Show the notebook as students will receive it (solutions removed, hidden tests removed)');
+    panel.toolbar.insertAfter('nbgrader-summary', 'nbgrader-student-view', this._studentView);
     panel.context.ready.then(() => {
       if (this.isDisposed) {
         return;
@@ -115,6 +123,7 @@ export class CellBadges implements IDisposable {
     this._panel.content?.activeCellChanged.disconnect(this.schedule, this);
     this._toggle.dispose();
     this._summary.dispose();
+    this._studentView.dispose();
   }
 
   /** Is the "Create assignment" mode on (a button on every cell)? */
@@ -171,6 +180,7 @@ export class CellBadges implements IDisposable {
     const show = this._enabled() && !released;
     const authoring = show && this._authoring;
     this._toggle.setHidden(!this._enabled() || released);
+    this._studentView.setHidden(!this._enabled() || released);
 
     const issues = show ? lintModel(panel.model) : [];
     this._issues = issues;
@@ -498,6 +508,7 @@ export class CellBadges implements IDisposable {
   private _enabled: () => boolean;
   private _toggle: ToolbarTextButton;
   private _summary: ToolbarTextButton;
+  private _studentView: ToolbarTextButton;
   private _authoring = false;
   private _issues: IIssue[] = [];
   private _timer: number | null = null;
@@ -509,12 +520,13 @@ export class CellBadges implements IDisposable {
 }
 
 class BadgesExtension implements DocumentRegistry.IWidgetExtension<NotebookPanel, INotebookModel> {
-  constructor(enabled: () => boolean) {
+  constructor(enabled: () => boolean, commands: CommandRegistry) {
     this._enabled = enabled;
+    this._commands = commands;
   }
 
   createNew(panel: NotebookPanel): IDisposable {
-    const badges = new CellBadges(panel, this._enabled);
+    const badges = new CellBadges(panel, this._enabled, this._commands);
     const guard = new NotebookGuard(panel);
     this._all.set(panel, badges);
     badges.schedule();
@@ -536,6 +548,7 @@ class BadgesExtension implements DocumentRegistry.IWidgetExtension<NotebookPanel
   }
 
   private _enabled: () => boolean;
+  private _commands: CommandRegistry;
   private _all = new Map<NotebookPanel, CellBadges>();
 }
 
@@ -554,7 +567,7 @@ export const cellBadgesExtension: JupyterFrontEndPlugin<void> = {
     settingRegistry: ISettingRegistry | null
   ) => {
     let enabled = true;
-    const extension = new BadgesExtension(() => enabled);
+    const extension = new BadgesExtension(() => enabled, app.commands);
     app.docRegistry.addWidgetExtension('Notebook', extension);
 
     app.commands.addCommand(TOGGLE_AUTHORING_COMMAND, {

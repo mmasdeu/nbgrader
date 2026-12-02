@@ -26,6 +26,12 @@ changed directly in the notebook.
   while it was open; now they always work in notebooks that are not released): the list of
   errors when the notebook is saved, the offer to update old metadata when it is opened, and
   new IDs for copied cells with an ID that is already used.
+- **Student view** button in the toolbar (next to the summary): runs the preview of item 16
+  (`nbgrader:preview-student-version`). Checked in the real Lab on a notebook with a solution,
+  hidden tests and two formulas: the preview opens in a split pane, the solution is the stub, the
+  hidden tests are gone, the visible test stays, the formulas render, no page errors. (For a
+  notebook whose kernel language has no code stub configured, e.g. Julia, the error dialog says
+  so.)
 - New cells get one point when they become worth points (`edit.ts`).
 - Layout: marked cells get a 22 px strip at the top for the badge, which is in its top left
   corner. The first version put it in the top right, where JupyterLab's own cell toolbar floats
