@@ -31,6 +31,7 @@ import { applyEdit, CODE_ONLY_TYPES } from './edit';
 import { suggestId } from './ids';
 import { IIssue } from './lint';
 import { idCells, lintModel } from './lint_model';
+import { ChoiceBoxes } from './choice_ui';
 import { NotebookGuard } from './notebook_guard';
 import { PREVIEW_COMMAND } from './preview';
 
@@ -108,6 +109,7 @@ export class CellBadges implements IDisposable {
     });
     this._studentView.setText('Student view', 'Show the notebook as students will receive it (solutions removed, hidden tests removed)');
     panel.toolbar.insertAfter('nbgrader-summary', 'nbgrader-student-view', this._studentView);
+    this._choiceBoxes = new ChoiceBoxes(panel, (cell, index) => this._setCorrect(cell, index));
     panel.context.ready.then(() => {
       if (this.isDisposed) {
         return;
@@ -136,6 +138,7 @@ export class CellBadges implements IDisposable {
     this._toggle.dispose();
     this._summary.dispose();
     this._studentView.dispose();
+    this._choiceBoxes.dispose();
   }
 
   /** Is the "Create assignment" mode on (a button on every cell)? */
@@ -544,6 +547,15 @@ export class CellBadges implements IDisposable {
     });
   }
 
+  /** The instructor clicked an option of a question: make it the correct one. */
+  private _setCorrect(cell: ICellModel, index: number): void {
+    const choice = parseChoice(cell.sharedModel.getSource());
+    if (choice) {
+      this._commitChoice(cell, '', '', choice.options.join('\n'), String(index));
+      this.refresh();
+    }
+  }
+
   /**
    * Make the cell the answer cell of a multiple choice question, and write the
    * question (options and correct option) in it and in the tests cell after it,
@@ -707,6 +719,7 @@ export class CellBadges implements IDisposable {
   private _toggle: ToolbarTextButton;
   private _summary: ToolbarTextButton;
   private _studentView: ToolbarTextButton;
+  private _choiceBoxes: ChoiceBoxes;
   private _authoring = false;
   private _issues: IIssue[] = [];
   private _timer: number | null = null;

@@ -6,7 +6,10 @@ import {
   cleanOptions,
   findChoiceTests,
   isChoiceTests,
-  parseChoice
+  parseChoice,
+  parseOptions,
+  readAnswer,
+  studentSource
 } from '../../../src/create_assignment/choice';
 import { lintNotebook } from '../../../src/create_assignment/lint';
 import { questionTemplate } from '../../../src/create_assignment/snippets';
@@ -79,5 +82,24 @@ test.describe('multiple choice questions', () => {
       })) as any
     );
     expect(lint.filter(issue => issue.severity === 'error')).toEqual([]);
+  });
+
+  test('the options and the answer are read from the student\'s cell too', () => {
+    // what nbgrader gives the student: the solution region is replaced by a stub
+    const stub = choiceAnswerSource(options, 1).split('### BEGIN SOLUTION')[0] + '# YOUR CODE HERE\nraise NotImplementedError()';
+    expect(parseOptions(stub)).toEqual(options);
+    expect(parseChoice(stub)).toBeNull(); // no solution region: not the instructor's cell
+    expect(readAnswer(stub)).toBeNull();
+
+    const answered = studentSource(options, 2);
+    expect(parseOptions(answered)).toEqual(options);
+    expect(readAnswer(answered)).toBe(2);
+    expect(answered).toContain('answer = "C"');
+    expect(answered).not.toContain('BEGIN SOLUTION');
+  });
+
+  test('the instructor\'s cell has no student answer', () => {
+    expect(readAnswer(choiceAnswerSource(options, 1))).toBeNull();
+    expect(readAnswer('answer = "A"')).toBeNull();
   });
 });

@@ -50,6 +50,26 @@ content of the cell (undo works). The badge is teal: "Multiple choice question Â
 Also: command `Add Multiple Choice Question` (palette) inserts a question text, the answer cell
 and the tests cell below the active cell, like the other question templates.
 
+## Presentation: clickable options
+
+The first version showed the question as code, which looked poor and asked students to edit
+Python. The answer cell is now **drawn as a list of options with radio buttons**
+(`src/create_assignment/choice_ui.ts`), over the editor, in the instructor's notebook and in the
+student's:
+
+- **Student**: "Choose one option", the options as cards with a letter; clicking one writes the
+  choice in the cell (`answer = "B"`, the stub is replaced), and the chosen card is highlighted.
+  The cell stays code: "Show the code" displays the editor, and without the extension the cell is
+  an ordinary editable cell, so grading is unchanged.
+- **Instructor** (the cell has the solution region): "click the correct option"; the correct card
+  is marked "âœ“ correct", and clicking another one rewrites the solution region and the hidden test.
+  The options and the points are still edited in the popup.
+- Keys pressed on an option are not passed to the notebook's shortcuts (`d d` would delete the
+  cell).
+- Recognition is from the cell's text (`parseOptions`, `readAnswer`), so it also works on the
+  notebook that `nbgrader generate_assignment` produces, where the solution region has been
+  replaced by the stub.
+
 ## Limits
 
 - Python only (the cells are Python): the option is disabled for other kernels.
@@ -57,12 +77,14 @@ and the tests cell below the active cell, like the other question templates.
 - Changing the type of an answer cell to another type does not remove its tests cell, and editing
   the text of the cells by hand can stop them being recognised (the cell is then an ordinary
   autograded answer, which still grades correctly).
-- The options live in comments of the answer cell: students can see (and edit) them there; the
-  question text itself is a separate cell you write.
+- The options live in comments of the answer cell; the question text itself is a separate cell
+  you write. Options are plain text (no Markdown or maths).
+- Long notebooks: the box is added when JupyterLab has drawn the cell (it retries for a few
+  seconds); not tried on a notebook with hundreds of cells.
 
 ## Tests
 
-- `create_assignment_choice.spec.ts` (6 specs, pass): writing and reading back, the correct answer
+- `create_assignment_choice.spec.ts` (8 specs, pass): writing and reading back, the correct answer
   only in the solution region and hidden tests, the companion cell, cleaning the options, the
   template passes the item 11 checks.
 - `nbgrader/tests/utils/test_choice_question.py` (3 tests, pass): with the real
@@ -75,5 +97,9 @@ and the tests cell below the active cell, like the other question templates.
   question (tests cell inserted, id `q3-tests`); options edited to four, correct option C, three
   points (large "3 PTS" on the tests cell, toolbar "4 pts"); Student view: the options and the
   visible check are shown and the correct letter is not. No page errors.
+- Run by hand in a real JupyterLab with a headless browser, on the notebook of the instructor and
+  on the student version made by `student_version`: the box replaces the editor; clicking B gives
+  `answer = "B"`; "Show the code" shows the editor; `d d` with the focus on an option does not
+  delete the cell; as an instructor, clicking A changes the solution region and the hidden test.
 - `create_assignment.spec.ts` (galata) has new tests for the task choice and the question; **not
   run** (needs the galata server).

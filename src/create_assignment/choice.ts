@@ -71,10 +71,11 @@ export function choiceTestSource(count: number, correct: number): string {
 }
 
 /**
- * Read a question back from the source of its answer cell, or null if the cell
- * is not an answer cell of a multiple choice question.
+ * The options of a multiple choice question, read from the header of its answer
+ * cell. This works on the instructor's cell and on the student's (where the
+ * solution region has been replaced), or returns null for any other cell.
  */
-export function parseChoice(source: string): IChoice | null {
+export function parseOptions(source: string): string[] | null {
   const lines = source.split('\n');
   if (lines[0] !== HEADER) {
     return null;
@@ -87,8 +88,46 @@ export function parseChoice(source: string): IChoice | null {
     }
     options.push(match[2]);
   }
+  return options.length >= MIN_OPTIONS ? options : null;
+}
+
+/**
+ * The index of the option a student has chosen (the line `answer = "B"` outside
+ * a solution region), or null if the answer has not been given.
+ */
+export function readAnswer(source: string): number | null {
+  const options = parseOptions(source);
+  if (options === null) {
+    return null;
+  }
+  for (const line of source.split('\n')) {
+    if (line.trim() === '### BEGIN SOLUTION') {
+      return null;
+    }
+    const match = /^answer = "([A-J])"\s*$/.exec(line);
+    if (match && LETTERS.indexOf(match[1]) < options.length) {
+      return LETTERS.indexOf(match[1]);
+    }
+  }
+  return null;
+}
+
+/** The source of a student's answer cell once an option is chosen. */
+export function studentSource(options: string[], chosen: number): string {
+  const lines = [HEADER];
+  options.forEach((option, i) => lines.push(`#   ${LETTERS[i]}) ${option}`));
+  lines.push(`answer = "${LETTERS[chosen]}"`);
+  return lines.join('\n');
+}
+
+/**
+ * Read a question back from the source of its answer cell, or null if the cell
+ * is not an answer cell of a multiple choice question.
+ */
+export function parseChoice(source: string): IChoice | null {
+  const options = parseOptions(source);
   const correct = /### BEGIN SOLUTION\s*\n\s*answer = "([A-J])"\s*\n\s*### END SOLUTION/.exec(source);
-  if (options.length < MIN_OPTIONS || !correct) {
+  if (options === null || !correct) {
     return null;
   }
   const index = LETTERS.indexOf(correct[1]);
