@@ -75,6 +75,16 @@ class TestExamTemplate(BaseTestApp):
         manual = [c for c in nb.cells if c.get("metadata", {}).get("nbgrader", {}).get("grade_id") == "problem-5"][0]
         assert "AUTOGRADER TESTS" not in manual.source
 
+    def test_the_hidden_tests_give_partial_credit(self):
+        """As in the instructor's original: the last expression of the tests is the score."""
+        nb = exam_notebook()
+        questions = [c for c in nb.cells if "AUTOGRADER TESTS" in c.source]
+        assert len(questions) == 6
+        for cell in questions:
+            tests = cell.source.split("### AUTOGRADER TESTS\n")[1]
+            hidden = tests.split("### BEGIN HIDDEN TESTS")[1].split("### END HIDDEN TESTS")[0]
+            assert hidden.strip().splitlines()[-1] in ("ans", "mark")
+
     def test_the_questions_are_single_cells_split_for_the_students(self):
         split, _ = SplitCells().preprocess(exam_notebook(), {})
         # 18 cells, six of them questions in one cell: 24 cells for the students, as in the original exam
@@ -93,7 +103,10 @@ class TestExamTemplate(BaseTestApp):
         text = "\n".join(c.source for c in released.cells)
         assert len(released.cells) == 24
         assert "HIDDEN" not in text and "BEGIN SOLUTION" not in text
-        assert "return str(n).count" not in text and "reversed(M)" not in text and "flags[a*a" not in text
+        # no solution, no hidden test (with its partial credit)
+        assert "raise TypeError" not in text and "Q2 = {a+b" not in text and "def reduction" not in text
+        assert "good_cases" not in text and "_Dgood" not in text and "ans = " not in text
         assert text.count("# YOUR CODE HERE") == 7     # one stub for each answer
+        assert "Incorrect answer" in text                # the visible part of the tests is given
         with Gradebook(db) as gb:
             assert gb.find_notebook("exam", "exam1").max_score == 10
