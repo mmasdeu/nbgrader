@@ -22,6 +22,7 @@ For additional resources on using Jupyter in educational contexts, see the `jupy
     user_guide/managing_the_database
     user_guide/managing_assignment_files
     user_guide/managing_assignment_files_manually
+    user_guide/moodle
     user_guide/autograding_resources
     user_guide/faq
     user_guide/advanced

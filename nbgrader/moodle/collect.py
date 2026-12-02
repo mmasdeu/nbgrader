@@ -2,6 +2,7 @@
 import os
 import re
 import shutil
+import zipfile
 
 from textwrap import dedent
 from traitlets import Bool, default, Dict, Enum, Int, Type, Unicode
@@ -92,6 +93,35 @@ class MoodleCollector(FileNameCollectorPlugin):
                           self._csv(), len(self._sheet.rows), self._sheet.language)
         return self._sheet
 
+    def _newest(self) -> dict:
+        """When a student has uploaded several notebooks for an assignment that has a single one, the most
+        recent is the submission: ``{participant: name of the file}`` for the students who did. The date of a
+        file is the one stored in the zip (the order of the zip breaks ties)."""
+        if getattr(self, "_newest_cache", None) is None:
+            self._newest_cache = {}
+            zip_path = self.parent.zip_path() if hasattr(self.parent, "zip_path") else ""
+            if zip_path and os.path.isfile(zip_path) and self._single_notebook():
+                found = {}
+                with zipfile.ZipFile(zip_path) as archive:
+                    for order, info in enumerate(archive.infolist()):
+                        parsed = parse_submission_name(info.filename)
+                        if parsed and info.filename.endswith(".ipynb"):
+                            found.setdefault(parsed[1], []).append((info.date_time, order, parsed[0], parsed[2]))
+                for participant, files in found.items():
+                    if len(files) > 1:
+                        files.sort()
+                        self._newest_cache[participant] = files[-1][3]
+                        self.log.warning(
+                            "%s (participant %s) uploaded %d notebooks (%s): using the most recent, %r",
+                            files[-1][2], participant, len(files), ", ".join(repr(f[3]) for f in files),
+                            files[-1][3])
+        return self._newest_cache
+
+    def _single_notebook(self) -> bool:
+        coursedir = self._coursedir()
+        return len(find_all_notebooks(
+            coursedir.format_path(coursedir.release_directory, ".", coursedir.assignment_id))) == 1
+
     def _notebook_name(self, filename: str) -> str:
         """Students may upload the notebook with any name: when the assignment has a single notebook, that is
         the notebook that the file is."""
@@ -112,6 +142,10 @@ class MoodleCollector(FileNameCollectorPlugin):
             self.log.warning("The name of %s is not that of a Moodle submission", os.path.basename(submitted_file))
             return None
         fullname, participant, filename = parsed
+        chosen = self._newest().get(participant)
+        if chosen is not None and chosen != filename:
+            self.log.debug("Skipped %s: an older upload of participant %s", filename, participant)
+            return None
         row = self.sheet.by_participant().get(participant)
         if row is None:
             self.log.warning("Participant %s (%s) is not in the worksheet: skipped", participant, fullname)

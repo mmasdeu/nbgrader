@@ -52,6 +52,14 @@ the scores typed in the formgrader checked by the server, and **pasted cells tha
 submission**: the original cell is graded, the copies are turned into ordinary cells, and the submission is flagged for
 review.
 
+### Moodle (Campus Virtual of the UAB)
+nbgrader reads what Moodle gives and writes what Moodle takes: `nbgrader moodle_collect` turns the zip of the
+submissions and the grading worksheet into `submitted/<NIU>/<assignment>/`, and `nbgrader moodle_export` writes the
+worksheet with the grades (after the late penalty) and a zip with the feedback, ready to upload. The formgrader has the
+same as buttons (*Moodle: download / import / export*), and `nbgrader moodle_init` sets up a course folder with the UAB
+configuration in one command. This replaces the scripts of [moodle_nbgrader](https://github.com/mmasdeu/moodle_nbgrader).
+See [the guide](nbgrader/docs/source/user_guide/moodle.rst).
+
 ### Student assignment list extension for Jupyter notebooks
 Using the assignment list extension, students may conveniently view, fetch,
 submit, and validate their assignments. A copy of a graded cell that a student pastes is turned into an ordinary
@@ -154,6 +162,21 @@ When students copy and paste cells, nbgrader no longer rejects the whole submiss
   days)"), and unknown zones are refused by the server.
 - Colours: **a purple colour scheme** (instead of Jupyter's orange and blue) in the formgrader and in the
   nbgrader panels, so that this fork is not mistaken for the original.
+
+### Moodle (the Campus Virtual of the UAB)
+
+- `nbgrader moodle_init FOLDER` sets up a course: the UAB configuration (`nbgrader_config.py`), the header of the
+  notebooks (name, last name and NIU), `imports/` and a guide, in Catalan, Spanish or English. It never deletes anything.
+- `nbgrader moodle_collect ASSIGNMENT` (built on `zip_collect`, with the plugin `MoodleCollector`) reads
+  `imports/<assignment>.zip` and `.csv`; the NIU is the start of the column *ID number*; the notebook is named as the
+  one of the assignment; the most recent of several uploads is used; everybody of the worksheet becomes a student; and,
+  if asked (`--timestamps=sheet`), the time of each submission is read from the worksheet, so late penalties work.
+- `nbgrader moodle_export ASSIGNMENT` (the export plugin `MoodleExportPlugin`) fills the grades **after the late
+  penalty**, never below 0, in the worksheet, and zips the feedback in the folders Moodle wants.
+- The columns of the worksheet are recognised in Catalan, Spanish and English, and can be given.
+- In the formgrader, with `c.FormgradeExtension.moodle = True`: *Moodle: download* (the generated assignment),
+  *Moodle: import* (choose the zip and the worksheet) and *Moodle: export* (download the grades and the feedback).
+- A Catalan exam template (`exam_ca`: the instructor's original, in the single-cell format).
 
 ### Upgrading and compatibility
 

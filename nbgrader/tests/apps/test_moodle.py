@@ -172,6 +172,31 @@ class TestMoodleWorkflow(BaseTestApp):
         with Gradebook(db) as gb:
             assert gb.find_submission("tasca", "3333333").score == 10
 
+    @pytest.mark.parametrize("extra", [[], ["--timestamps=sheet"]])
+    def test_a_student_with_two_notebooks(self, db, course, extra):
+        """The most recent upload is the submission (by the date in the zip, not by the name of the file), and
+        it does not stop the collection of the others."""
+        release = nbformat.read(join(course, "release", "tasca", "p1.ipynb"), 4)
+
+        def notebook(code):
+            release.cells[0].source = code
+            return nbformat.writes(release)
+
+        zip_path = join(course, "imports", "tasca.zip")
+        with zipfile.ZipFile(zip_path, "a") as z:
+            # Anna's second upload is the newest, and its name sorts first; the third one is older than that
+            # (and the first, the original of the worksheet, is the oldest of the three)
+            newer = zipfile.ZipInfo("Anna Puig_1001_assignsubmission_file_a.ipynb", (2030, 1, 1, 22, 0, 0))
+            older = zipfile.ZipInfo("Anna Puig_1001_assignsubmission_file_z.ipynb", (2029, 1, 1, 18, 0, 0))
+            z.writestr(newer, notebook("def double(x):\n    return 'newest'"))
+            z.writestr(older, notebook("def double(x):\n    return 'older'"))
+        out = run_nbgrader(["moodle_collect", "tasca", "--db", db] + extra)
+        assert "uploaded 3 notebooks" in out and "'a.ipynb'" in out
+        with open(join(course, "submitted", "1111111", "tasca", "p1.ipynb")) as f:
+            assert "newest" in f.read()
+        # the others are collected as usual
+        assert sorted(os.listdir(join(course, "submitted"))) == ["1111111", "2222222", "3333333"]
+
     def test_api(self, db, course):
         """The formgrader uses the commands through the API."""
         config = Config()
