@@ -242,14 +242,17 @@ export class ChoiceBoxes implements IDisposable {
       }
     }
 
-    const title = document.createElement('div');
-    title.className = `${BOX_CLASS}-title`;
-    title.textContent = instructor ? 'Click the correct option' : 'Choose one option';
-    box.appendChild(title);
+    // the instructor is told what a click does; the student sees the options, and nothing else
+    if (instructor) {
+      const title = document.createElement('div');
+      title.className = `${BOX_CLASS}-title`;
+      title.textContent = 'Click the correct option';
+      box.appendChild(title);
+    }
 
     const group = document.createElement('div');
     group.setAttribute('role', 'radiogroup');
-    group.setAttribute('aria-label', title.textContent);
+    group.setAttribute('aria-label', instructor ? 'Click the correct option' : 'Options');
     const name = `nbgrader-choice-${model.id}`;
     options.forEach((text, i) => {
       const label = document.createElement('label');

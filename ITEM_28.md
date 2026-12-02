@@ -57,7 +57,7 @@ Python. The answer cell is now **drawn as a list of options with radio buttons**
 (`src/create_assignment/choice_ui.ts`), over the editor, in the instructor's notebook and in the
 student's:
 
-- **Student**: "Choose one option", the options as cards with a letter; clicking one writes the
+- **Student**: the options as cards with a letter (no heading); clicking one writes the
   choice in the cell (`answer = "B"`, the stub is replaced), and the chosen card is highlighted.
   The cell stays code: "Show the code" displays the editor, and without the extension the cell is
   an ordinary editable cell, so grading is unchanged.

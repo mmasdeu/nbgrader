@@ -85,8 +85,6 @@ _CHOICE_OPTION = re.compile(r"^#   ([A-J])\) ?(.*)$")
 _CHOICE_CSS = """<style>
 .nbgrader-ChoiceBox { margin: 8px 0; padding: 10px 12px; border: 1px solid #ccc; border-radius: 6px;
   font-family: sans-serif; font-size: 14px; }
-.nbgrader-ChoiceBox-title { margin-bottom: 8px; font-weight: bold; color: #666; font-size: 11px;
-  text-transform: uppercase; letter-spacing: 0.04em; }
 .nbgrader-ChoiceBox-option { display: flex; align-items: center; gap: 10px; margin: 4px 0; padding: 8px 10px;
   border: 1px solid #ddd; border-radius: 6px; cursor: pointer; }
 .nbgrader-ChoiceBox-option:hover { background: #f3f3f3; }
@@ -142,8 +140,7 @@ def _choice_box(options, name: str) -> str:
         '<span class="nbgrader-ChoiceBox-letter">{letter}</span><span>{text}</span></label>'.format(
             name=name, letter="ABCDEFGHIJ"[i], text=html.escape(text))
         for i, text in enumerate(options))
-    return ('<div class="nbgrader-ChoiceBox"><div class="nbgrader-ChoiceBox-title">Choose one option</div>'
-            + rows + "</div>")
+    return '<div class="nbgrader-ChoiceBox" role="radiogroup" aria-label="Options">' + rows + "</div>"
 
 
 def show_choice_questions(nb: NotebookNode) -> bool:

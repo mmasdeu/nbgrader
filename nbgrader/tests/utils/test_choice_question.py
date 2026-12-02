@@ -96,6 +96,8 @@ def test_preview_shows_the_question_and_the_options(tmp_path, monkeypatch):
     assert "answer = None" not in html
     assert 'answer = "C"' not in html and "fraction" not in html
     assert "Set answer to one of" in html
+    # the options are not introduced by a heading
+    assert "Choose one option" not in html and "nbgrader-ChoiceBox-title" not in html
 
 
 def test_preview_escapes_the_options():
