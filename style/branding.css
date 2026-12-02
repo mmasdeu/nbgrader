@@ -1,0 +1,70 @@
+/*
+ * Colours of this fork of nbgrader: purple instead of Jupyter's orange and
+ * blue, so that nobody mistakes it for the original nbgrader.
+ * (The same palette is used by the formgrader, in
+ * nbgrader/server_extensions/formgrader/static/css/branding.css.)
+ */
+:root {
+  --nbgrader-accent: #7b1fa2;
+  --nbgrader-accent-dark: #4a148c;
+  --nbgrader-accent-light: #f3e5f5;
+}
+
+body[data-jp-theme-light='false'] {
+  --nbgrader-accent: #ba68c8;
+  --nbgrader-accent-dark: #ce93d8;
+  --nbgrader-accent-light: #38214a;
+}
+
+/* the nbgrader panels (assignment list, course list, create assignment) */
+.nbgrader-mainarea-widget,
+.nbgrader-CreateAssignmentWidget {
+  border-top: 4px solid var(--nbgrader-accent);
+}
+
+.nbgrader-mainarea-widget a,
+.nbgrader-mainarea-widget a:hover {
+  color: var(--nbgrader-accent);
+}
+
+.nbgrader-mainarea-widget .btn-primary,
+.nbgrader-CreateAssignmentWidget .btn-primary {
+  color: #fff;
+  background-color: var(--nbgrader-accent);
+  border-color: var(--nbgrader-accent-dark);
+}
+
+.nbgrader-mainarea-widget .btn-primary:hover {
+  color: #fff;
+  background-color: var(--nbgrader-accent-dark);
+  border-color: var(--nbgrader-accent-dark);
+}
+
+.nbgrader-NotebookHeaderWidget {
+  border-bottom: 3px solid var(--nbgrader-accent);
+}
+
+.nbgrader-CellWidget > div {
+  border-left-color: var(--nbgrader-accent);
+}
+
+.nbgrader-CellWidget.nbgrader-mod-error > div {
+  border-color: var(--jp-error-color1);
+}
+
+.nbgrader-CellWidget.nbgrader-mod-warning > div {
+  border-color: var(--jp-warn-color1);
+}
+
+/* badges and popups on the cells */
+.jp-Notebook .jp-Cell[data-nbgrader-type='solution'] > .nbgrader-CellBadge {
+  background: var(--nbgrader-accent);
+}
+
+.nbgrader-BadgePopup {
+  border-top: 4px solid var(--nbgrader-accent);
+}
+
+.nbgrader-BadgePopup-title {
+  color: var(--nbgrader-accent);
+}

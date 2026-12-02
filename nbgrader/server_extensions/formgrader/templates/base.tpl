@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="{{ base_url }}/formgrader/static/node_modules/bootstrap/dist/css/bootstrap.min.css" />
   <link rel="stylesheet" href="{{ base_url }}/formgrader/static/node_modules/datatables.net-bs/css/dataTables.bootstrap.css">
   <link rel="stylesheet" href="{{ base_url }}/formgrader/static/css/nbgrader.css">
+  <link rel="stylesheet" href="{{ base_url }}/formgrader/static/css/branding.css">
 
   <script>
   var base_url = "{{ base_url }}";
@@ -47,22 +48,22 @@
             </g>
             <circle cx="329.8" cy="40.6" fill="#6D6E71" r="21.4"/>
             <linearGradient gradientUnits="userSpaceOnUse" id="a" x1="67.752" x2="372.271" y1="321.544" y2="321.544">
-              <stop offset=".052" stop-color="#F78D26"/>
-              <stop offset=".206" stop-color="#F68826"/>
-              <stop offset=".432" stop-color="#F37A25"/>
-              <stop offset=".477" stop-color="#F37625"/>
-              <stop offset=".616" stop-color="#E76623"/>
-              <stop offset=".836" stop-color="#DC5221"/>
-              <stop offset=".987" stop-color="#D84B21"/>
+              <stop offset=".052" stop-color="#BA68C8"/>
+              <stop offset=".206" stop-color="#B35FC4"/>
+              <stop offset=".432" stop-color="#A94BBB"/>
+              <stop offset=".477" stop-color="#A545B8"/>
+              <stop offset=".616" stop-color="#9C36B0"/>
+              <stop offset=".836" stop-color="#8E24AA"/>
+              <stop offset=".987" stop-color="#7B1FA2"/>
             </linearGradient>
             <path d="M220 326.4c-65.5 0-122.6-23.5-152.3-58.3C90.2 330.4 149.9 375 220 375s129.8-44.6 152.3-106.9c-29.7 34.8-86.8 58.3-152.3 58.3z" fill="url(#a)"/>
             <linearGradient gradientUnits="userSpaceOnUse" id="b" x1="67.752" x2="372.271" y1="104.869" y2="104.869">
-              <stop offset=".052" stop-color="#F78D26"/>
-              <stop offset=".206" stop-color="#F68826"/>
-              <stop offset=".432" stop-color="#F37A25"/>
-              <stop offset=".477" stop-color="#F37625"/>
-              <stop offset=".616" stop-color="#E76623"/>
-              <stop offset=".836" stop-color="#DC5221"/><stop offset=".987" stop-color="#D84B21"/>
+              <stop offset=".052" stop-color="#BA68C8"/>
+              <stop offset=".206" stop-color="#B35FC4"/>
+              <stop offset=".432" stop-color="#A94BBB"/>
+              <stop offset=".477" stop-color="#A545B8"/>
+              <stop offset=".616" stop-color="#9C36B0"/>
+              <stop offset=".836" stop-color="#8E24AA"/><stop offset=".987" stop-color="#7B1FA2"/>
             </linearGradient>
             <path d="M220 100c65.5 0 122.6 23.5 152.3 58.3C349.8 96 290.1 51.4 220 51.4S90.2 96 67.8 158.3C97.5 123.6 154.5 100 220 100z" fill="url(#b)"/>
             <circle cx="110.5" cy="394.4" fill="#939598" r="25.8"/>

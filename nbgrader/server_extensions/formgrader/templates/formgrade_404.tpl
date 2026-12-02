@@ -5,6 +5,7 @@
 <head>
 {{ header(resources) }}
 <link rel="stylesheet" href="{{ resources.base_url }}/formgrader/static/css/formgrade.css" />
+<link rel="stylesheet" href="{{ resources.base_url }}/formgrader/static/css/branding.css" />
 </head>
 
 <body>

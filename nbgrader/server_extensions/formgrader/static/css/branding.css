@@ -1,0 +1,74 @@
+/*
+ * Colours of this fork of nbgrader: purple instead of Jupyter's orange and
+ * blue, so that nobody mistakes it for the original nbgrader.
+ * (The same palette is used by style/branding.css for the JupyterLab part.)
+ */
+:root {
+  --nbgrader-accent: #7b1fa2;
+  --nbgrader-accent-dark: #4a148c;
+  --nbgrader-accent-light: #f3e5f5;
+}
+
+body {
+  border-top: 8px solid var(--nbgrader-accent);
+}
+
+.page-header h1,
+h1 {
+  color: var(--nbgrader-accent-dark);
+}
+
+a,
+a:hover {
+  color: var(--nbgrader-accent);
+}
+
+.nav-pills .nav-link.active,
+.nav-pills .show > .nav-link,
+.nav-pills > li.active > a,
+.nav-pills > li.active > a:hover,
+.nav-pills > li.active > a:focus {
+  color: #fff;
+  background-color: var(--nbgrader-accent);
+}
+
+.btn-primary,
+.btn-primary:focus {
+  color: #fff;
+  background-color: var(--nbgrader-accent);
+  border-color: var(--nbgrader-accent-dark);
+}
+
+.btn-primary:hover,
+.btn-primary:active {
+  color: #fff;
+  background-color: var(--nbgrader-accent-dark);
+  border-color: var(--nbgrader-accent-dark);
+}
+
+.navbar-default,
+.navbar {
+  background-color: var(--nbgrader-accent-light);
+  border-color: var(--nbgrader-accent);
+}
+
+.navbar-default .navbar-nav > li > a {
+  color: var(--nbgrader-accent-dark);
+}
+
+.table > thead > tr > th,
+.table thead th {
+  border-bottom-color: var(--nbgrader-accent);
+}
+
+.table-hover > tbody > tr:hover > * {
+  background-color: var(--nbgrader-accent-light);
+}
+
+.modal-header {
+  border-bottom: 3px solid var(--nbgrader-accent);
+}
+
+.progress-bar {
+  background-color: var(--nbgrader-accent);
+}
