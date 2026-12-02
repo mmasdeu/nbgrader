@@ -4,29 +4,90 @@ import { DocumentRegistry } from '@jupyterlab/docregistry';
 import { INotebookModel, INotebookTracker, NotebookPanel } from '@jupyterlab/notebook';
 import { ISettingRegistry } from '@jupyterlab/settingregistry';
 import { IDisposable, DisposableDelegate } from '@lumino/disposable';
+import { Widget } from '@lumino/widgets';
 
-import { suggestId } from './ids';
-import { describeBadge, describePopup, IBadgePopup, TYPE_HELP, TYPE_LABELS } from './badge';
+import {
+  describeBadge,
+  describePoints,
+  describePopup,
+  IBadgePopup,
+  pointsBreakdown,
+  TYPE_HELP,
+  TYPE_LABELS
+} from './badge';
 import { CellModel, CellType } from './create_assignment_model';
 import { applyEdit, CODE_ONLY_TYPES } from './edit';
+import { suggestId } from './ids';
+import { IIssue } from './lint';
 import { idCells, lintModel } from './lint_model';
+import { NotebookGuard } from './notebook_guard';
 
 export const CELL_BADGES_PLUGIN_ID = '@jupyter/nbgrader:cell-badges';
 
+/** Turns the "Create assignment" mode of the current notebook on or off. */
+export const TOGGLE_AUTHORING_COMMAND = 'nbgrader:open-create-assignment';
+/** Opens the popup with the nbgrader settings of the active cell. */
+export const CELL_SETTINGS_COMMAND = 'nbgrader:cell-settings';
+
 const REFRESH_DELAY = 200;
+const BADGE_CLASS = 'nbgrader-CellBadge';
 
 /**
- * Shows the nbgrader settings of each cell of an assignment being created
- * (type, points, id, lock) in a badge above the cell, and marks the cells
- * that have problems.
- *
- * The badge is drawn by CSS from data attributes on the cell, which keeps
- * working when JupyterLab detaches the cells that are out of view.
+ * A button of the notebook toolbar.
  */
-class CellBadges implements IDisposable {
+class ToolbarTextButton extends Widget {
+  constructor(className: string, onClick: () => void) {
+    super({ node: document.createElement('button') });
+    this.addClass('nbgrader-ToolbarButton');
+    this.addClass(className);
+    (this.node as HTMLButtonElement).type = 'button';
+    this.node.addEventListener('click', event => {
+      event.stopPropagation();
+      onClick();
+    });
+  }
+
+  setText(text: string, title: string): void {
+    this.node.textContent = text;
+    this.node.title = title;
+  }
+
+  setPressed(pressed: boolean): void {
+    this.node.setAttribute('aria-pressed', String(pressed));
+  }
+}
+
+/**
+ * The editing of the nbgrader settings of the cells of a notebook, in the
+ * notebook itself:
+ *
+ * - every cell with nbgrader settings has a badge (a button) in its top right
+ *   corner and is tinted by type; clicking the badge opens a popup in which the
+ *   type, ID and points can be changed;
+ * - the "Create assignment" button of the toolbar also gives a button to the
+ *   cells without settings, so that any cell can be made an nbgrader cell;
+ * - the toolbar shows the points of the notebook and the problems found in its
+ *   cells (a click lists them).
+ *
+ * The badge and the tint are drawn by CSS from data attributes on the cell
+ * node, and the button is a child of that node, so they keep working when
+ * JupyterLab detaches the cells that are out of view.
+ */
+export class CellBadges implements IDisposable {
   constructor(panel: NotebookPanel, enabled: () => boolean) {
     this._panel = panel;
     this._enabled = enabled;
+    this._toggle = new ToolbarTextButton('nbgrader-AuthoringToggle', () => {
+      this.authoring = !this.authoring;
+    });
+    this._toggle.setText('Create assignment', 'Show the nbgrader settings of all the cells and edit them');
+    this._toggle.setPressed(false);
+    this._summary = new ToolbarTextButton('nbgrader-Summary', () => this._toggleIssues());
+    this._summary.hide();
+    if (!panel.toolbar.insertAfter('cellType', 'nbgrader-authoring', this._toggle)) {
+      panel.toolbar.addItem('nbgrader-authoring', this._toggle);
+    }
+    panel.toolbar.insertAfter('nbgrader-authoring', 'nbgrader-summary', this._summary);
     panel.context.ready.then(() => {
       if (this.isDisposed) {
         return;
@@ -52,6 +113,21 @@ class CellBadges implements IDisposable {
     }
     this._panel.model?.contentChanged.disconnect(this.schedule, this);
     this._panel.content?.activeCellChanged.disconnect(this.schedule, this);
+    this._toggle.dispose();
+    this._summary.dispose();
+  }
+
+  /** Is the "Create assignment" mode on (a button on every cell)? */
+  get authoring(): boolean {
+    return this._authoring;
+  }
+  set authoring(value: boolean) {
+    if (value === this._authoring) {
+      return;
+    }
+    this._authoring = value;
+    this._toggle.setPressed(value);
+    this.refresh();
   }
 
   /** Update the badges soon (several changes are handled together). */
@@ -65,47 +141,61 @@ class CellBadges implements IDisposable {
     }, REFRESH_DELAY);
   }
 
+  /** Open the popup of the active cell (turning the mode on if the cell has no badge yet). */
+  openActiveCell(): void {
+    const widget = this._panel.content.activeCell;
+    if (!widget) {
+      return;
+    }
+    if (!widget.node.querySelector(`:scope > .${BADGE_CLASS}`)) {
+      this._authoring = true;
+      this._toggle.setPressed(true);
+      this.refresh();
+    }
+    const button = widget.node.querySelector(`:scope > .${BADGE_CLASS}`) as HTMLElement | null;
+    if (button) {
+      this._closePopup();
+      this._toggleCellPopup(widget.node, button);
+    }
+  }
+
   refresh(): void {
     const panel = this._panel;
     if (this._disposed || panel.isDisposed || !panel.model) {
       return;
     }
     const cells = Array.from(panel.model.cells);
-    const guardCells = cells.map(cell => {
-      const data = cell.getMetadata('nbgrader') as any;
-      return {
-        gradeId: data && typeof data.grade_id === 'string' ? data.grade_id : null,
-        hasChecksum: !!(data && data.checksum)
-      };
-    });
     // released (student) notebooks are left alone: only checksummed notebooks
     // come out of generate_assignment
-    const show = this._enabled() && !guardCells.some(cell => cell.hasChecksum);
+    const released = cells.some(cell => !!(cell.getMetadata('nbgrader') as any)?.checksum);
+    const show = this._enabled() && !released;
+    const authoring = show && this._authoring;
+    this._toggle.setHidden(!this._enabled() || released);
 
     const issues = show ? lintModel(panel.model) : [];
+    this._issues = issues;
+    let marked = 0;
     panel.content.widgets.forEach((widget, index) => {
       const node = widget.node;
-      const badge = show
-        ? describeBadge(CellModel.getNbgraderData(widget.model), widget.model.type)
-        : null;
+      const data = CellModel.getNbgraderData(widget.model);
+      const badge = show ? describeBadge(data, widget.model.type) : null;
       const cellIssues = issues.filter(issue => issue.index === index);
-      if (badge === null) {
-        delete node.dataset.nbgraderType;
-        this._removeButton(node);
-      } else {
+      if (badge !== null) {
+        marked++;
         node.dataset.nbgraderType = badge.type;
         this._button(node).textContent = badge.text;
+      } else if (authoring) {
+        // a cell without settings: a button that makes it an nbgrader cell
+        node.dataset.nbgraderType = 'none';
+        this._button(node).textContent = 'Not graded ▾';
+      } else {
+        delete node.dataset.nbgraderType;
+        this._removeButton(node);
       }
       this._cells.set(node, widget.model);
       this._popups.set(
         node,
-        badge === null
-          ? null
-          : describePopup(
-              CellModel.getNbgraderData(widget.model),
-              widget.model.type,
-              cellIssues.map(issue => issue.message)
-            )
+        describePopup(data, widget.model.type, cellIssues.map(issue => issue.message))
       );
       if (cellIssues.some(issue => issue.severity === 'error')) {
         node.dataset.nbgraderIssue = 'error';
@@ -115,29 +205,62 @@ class CellBadges implements IDisposable {
         delete node.dataset.nbgraderIssue;
       }
     });
-    // the popup of the badge that is open shows the current settings
+
+    this._updateSummary(show && (marked > 0 || authoring));
+    // the popup that is open shows the current settings
     if (this._open !== null) {
-      const { node, popup } = this._open;
-      if (this._popups.get(node)) {
-        this._sync(popup, this._popups.get(node)!);
+      const { key, popup } = this._open;
+      const description = this._popups.get(key);
+      if (key === this._summary.node) {
+        this._fillIssues(popup);
+      } else if (description && (key.querySelector(`:scope > .${BADGE_CLASS}`) !== null)) {
+        this._sync(popup, description);
       } else {
         this._closePopup();
       }
     }
   }
 
+  /** The points and the problems of the notebook, in the toolbar. */
+  private _updateSummary(visible: boolean): void {
+    if (!visible || !this._panel.model) {
+      this._summary.hide();
+      return;
+    }
+    const points = pointsBreakdown(
+      Array.from(this._panel.model.cells).map(cell => ({
+        data: CellModel.getNbgraderData(cell),
+        cellType: cell.type
+      }))
+    );
+    const errors = this._issues.filter(issue => issue.severity === 'error').length;
+    const warnings = this._issues.length - errors;
+    let text = `${points.total} ${points.total === 1 ? 'pt' : 'pts'}`;
+    let title = describePoints(points);
+    if (this._issues.length > 0) {
+      text += ` · ${errors} error${errors === 1 ? '' : 's'}`;
+      if (warnings > 0) {
+        text += `, ${warnings} warning${warnings === 1 ? '' : 's'}`;
+      }
+      title += '. Click to list the problems';
+    }
+    this._summary.setText(text, title);
+    this._summary.node.dataset.issues = errors > 0 ? 'error' : warnings > 0 ? 'warning' : 'none';
+    this._summary.show();
+  }
+
   /** The badge button of a cell, created when the cell first gets a badge. */
   private _button(node: HTMLElement): HTMLButtonElement {
-    let button = node.querySelector(':scope > .nbgrader-CellBadge') as HTMLButtonElement | null;
+    let button = node.querySelector(`:scope > .${BADGE_CLASS}`) as HTMLButtonElement | null;
     if (button === null) {
       button = document.createElement('button');
       button.type = 'button';
-      button.className = 'nbgrader-CellBadge';
+      button.className = BADGE_CLASS;
       button.setAttribute('aria-haspopup', 'dialog');
-      button.title = 'Click for details about this cell';
+      button.title = 'Click to see and change the nbgrader settings of this cell';
       button.addEventListener('click', event => {
         event.stopPropagation();
-        this._toggle(node, button!);
+        this._toggleCellPopup(node, button!);
       });
       node.insertBefore(button, node.firstChild);
     }
@@ -145,33 +268,95 @@ class CellBadges implements IDisposable {
   }
 
   private _removeButton(node: HTMLElement): void {
-    node.querySelector(':scope > .nbgrader-CellBadge')?.remove();
+    node.querySelector(`:scope > .${BADGE_CLASS}`)?.remove();
   }
 
-  private _toggle(node: HTMLElement, button: HTMLElement): void {
-    const reopen = this._open === null || this._open.node !== node;
+  private _toggleCellPopup(node: HTMLElement, button: HTMLElement): void {
+    this._togglePopup(node, button, 'nbgrader cell settings', popup => {
+      this._build(popup, node);
+      const description = this._popups.get(node);
+      if (description) {
+        this._sync(popup, description);
+      }
+    });
+  }
+
+  private _toggleIssues(): void {
+    if (this._issues.length === 0) {
+      return;
+    }
+    this._togglePopup(this._summary.node, this._summary.node, 'Problems in the nbgrader cells', popup =>
+      this._fillIssues(popup)
+    );
+  }
+
+  /** The list of problems; clicking one selects the cell it is about. */
+  private _fillIssues(popup: HTMLElement): void {
+    popup.textContent = '';
+    if (this._issues.length === 0) {
+      this._closePopup();
+      return;
+    }
+    const title = document.createElement('div');
+    title.className = 'nbgrader-BadgePopup-title';
+    title.textContent = 'Problems in the nbgrader cells';
+    popup.appendChild(title);
+    const list = document.createElement('ul');
+    list.className = 'nbgrader-BadgePopup-issues';
+    for (const issue of this._issues) {
+      const item = document.createElement('li');
+      item.className = issue.severity === 'error' ? 'nbgrader-mod-error' : 'nbgrader-mod-warning';
+      const link = document.createElement('a');
+      link.href = '#';
+      link.textContent = `Cell ${issue.index + 1}: ${issue.message}`;
+      link.addEventListener('click', event => {
+        event.preventDefault();
+        this._reveal(issue);
+        this._closePopup();
+      });
+      item.appendChild(link);
+      list.appendChild(item);
+    }
+    popup.appendChild(list);
+  }
+
+  private _reveal(issue: IIssue): void {
+    const notebook = this._panel.content;
+    notebook.activeCellIndex = issue.index;
+    notebook.scrollToItem(issue.index).catch((): void => undefined);
+  }
+
+  /** Open a popup under `anchor`, or close it if it is the one open for `key`. */
+  private _togglePopup(
+    key: HTMLElement,
+    anchor: HTMLElement,
+    label: string,
+    fill: (popup: HTMLElement) => void
+  ): void {
+    const reopen = this._open === null || this._open.key !== key;
     this._closePopup();
-    const description = this._popups.get(node);
-    if (!reopen || !description) {
+    if (!reopen) {
       return;
     }
     const popup = document.createElement('div');
     popup.className = 'nbgrader-BadgePopup';
     popup.setAttribute('role', 'dialog');
-    popup.setAttribute('aria-label', 'nbgrader cell settings');
+    popup.setAttribute('aria-label', label);
     popup.tabIndex = -1;
-    this._build(popup, node);
-    this._sync(popup, description);
+    fill(popup);
     document.body.appendChild(popup);
-    const rect = button.getBoundingClientRect();
+    const rect = anchor.getBoundingClientRect();
     popup.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - popup.offsetWidth - 8))}px`;
-    popup.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - popup.offsetHeight - 8)}px`;
-    this._open = { node, popup };
+    popup.style.top = `${Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - popup.offsetHeight - 8))}px`;
+    this._open = { key, popup };
     const close = (event: Event) => {
       if (event instanceof KeyboardEvent && event.key !== 'Escape') {
         return;
       }
-      if (event instanceof MouseEvent && popup.contains(event.target as Node)) {
+      if (event instanceof MouseEvent && (popup.contains(event.target as Node) || anchor.contains(event.target as Node))) {
+        return;
+      }
+      if (event.type === 'scroll' && popup.contains(event.target as Node)) {
         return;
       }
       this._closePopup();
@@ -187,7 +372,7 @@ class CellBadges implements IDisposable {
     popup.focus();
   }
 
-  /** The form of the popup: the same settings as the sidebar. */
+  /** The form of the popup: type, ID and points of the cell. */
   private _build(popup: HTMLElement, node: HTMLElement): void {
     const cell = this._cells.get(node)!;
     const field = (label: string, control: HTMLElement, name: string) => {
@@ -203,10 +388,10 @@ class CellBadges implements IDisposable {
     help.className = 'nbgrader-BadgePopup-help';
 
     const type = document.createElement('select');
-    for (const value of ['manual', 'task', 'solution', 'tests', 'readonly', ''] as CellType[]) {
+    for (const value of ['', 'solution', 'tests', 'manual', 'task', 'readonly'] as CellType[]) {
       const option = document.createElement('option');
       option.value = value;
-      option.textContent = value === '' ? 'Not an nbgrader cell (remove settings)' : TYPE_LABELS[value];
+      option.textContent = value === '' ? 'Not graded' : TYPE_LABELS[value];
       option.title = TYPE_HELP[value];
       if (cell.type !== 'code' && CODE_ONLY_TYPES.includes(value)) {
         option.disabled = true;
@@ -247,13 +432,14 @@ class CellBadges implements IDisposable {
         kind => suggestId(cells, index, kind)
       );
       if (result.invalidPoints) {
+        // show the points the cell kept (the field has focus, so the refresh would leave it alone)
+        points.value = String(result.data?.getPoints() ?? '');
         points.classList.add('nbgrader-mod-invalid');
         window.setTimeout(() => points.classList.remove('nbgrader-mod-invalid'), 1500);
       }
       CellModel.setNbgraderData(result.data, cell);
-      if (result.data === null) {
-        this._closePopup();
-      }
+      // show the result at once (the notebook's own update comes a little later)
+      this.refresh();
     };
     type.addEventListener('change', commit);
     id.addEventListener('change', commit);
@@ -279,18 +465,18 @@ class CellBadges implements IDisposable {
     popup.querySelector('.nbgrader-BadgePopup-title')!.textContent = description.title;
     popup.querySelector('.nbgrader-BadgePopup-help')!.textContent = description.help;
     const type = popup.querySelector('select') as HTMLSelectElement;
-    const typeLabel = row('Type')?.value;
-    const current = (Object.keys(TYPE_LABELS) as CellType[]).find(t => TYPE_LABELS[t] === typeLabel) ?? '';
     if (document.activeElement !== type) {
-      type.value = current;
+      type.value = description.type;
     }
     const id = row('ID')?.value;
     setValue('id', id === '(none)' ? '' : id ?? '');
-    const points = row('Points');
-    setValue('points', points?.value ?? '');
-    popup.querySelectorAll('.nbgrader-BadgePopup-points').forEach(element => {
-      (element as HTMLElement).style.display = points ? '' : 'none';
-    });
+    setValue('points', row('Points')?.value ?? '');
+    // the fields that make no sense for this kind of cell are hidden
+    for (const [name, label] of [['id', 'ID'], ['points', 'Points'], ['students', 'Students']]) {
+      popup.querySelectorAll(`.nbgrader-BadgePopup-${name}`).forEach(element => {
+        (element as HTMLElement).style.display = row(label) ? '' : 'none';
+      });
+    }
     popup.querySelector('div.nbgrader-BadgePopup-students')!.textContent = row('Students')?.value ?? '';
     const issues = popup.querySelector('.nbgrader-BadgePopup-issues') as HTMLElement;
     issues.textContent = '';
@@ -310,11 +496,15 @@ class CellBadges implements IDisposable {
 
   private _panel: NotebookPanel;
   private _enabled: () => boolean;
+  private _toggle: ToolbarTextButton;
+  private _summary: ToolbarTextButton;
+  private _authoring = false;
+  private _issues: IIssue[] = [];
   private _timer: number | null = null;
   private _disposed = false;
   private _cells = new WeakMap<HTMLElement, ICellModel>();
-  private _popups = new WeakMap<HTMLElement, IBadgePopup | null>();
-  private _open: { node: HTMLElement; popup: HTMLElement } | null = null;
+  private _popups = new WeakMap<HTMLElement, IBadgePopup>();
+  private _open: { key: HTMLElement; popup: HTMLElement } | null = null;
   private _unlisten: (() => void) | null = null;
 }
 
@@ -325,12 +515,19 @@ class BadgesExtension implements DocumentRegistry.IWidgetExtension<NotebookPanel
 
   createNew(panel: NotebookPanel): IDisposable {
     const badges = new CellBadges(panel, this._enabled);
-    this._all.add(badges);
+    const guard = new NotebookGuard(panel);
+    this._all.set(panel, badges);
     badges.schedule();
     return new DisposableDelegate(() => {
-      this._all.delete(badges);
+      this._all.delete(panel);
       badges.dispose();
+      guard.dispose();
     });
+  }
+
+  /** The badges of a notebook. */
+  of(panel: NotebookPanel | null): CellBadges | undefined {
+    return panel ? this._all.get(panel) : undefined;
   }
 
   /** Update every notebook (after a change of the settings). */
@@ -339,11 +536,12 @@ class BadgesExtension implements DocumentRegistry.IWidgetExtension<NotebookPanel
   }
 
   private _enabled: () => boolean;
-  private _all = new Set<CellBadges>();
+  private _all = new Map<NotebookPanel, CellBadges>();
 }
 
 /**
- * The cell badges plugin.
+ * The plugin that edits the nbgrader settings in the notebook: badges, the
+ * "Create assignment" mode and the checks that run while editing.
  */
 export const cellBadgesExtension: JupyterFrontEndPlugin<void> = {
   id: CELL_BADGES_PLUGIN_ID,
@@ -358,6 +556,31 @@ export const cellBadgesExtension: JupyterFrontEndPlugin<void> = {
     let enabled = true;
     const extension = new BadgesExtension(() => enabled);
     app.docRegistry.addWidgetExtension('Notebook', extension);
+
+    app.commands.addCommand(TOGGLE_AUTHORING_COMMAND, {
+      label: 'Create assignment',
+      caption: 'Show the nbgrader settings of all the cells of the notebook, and edit them',
+      isEnabled: () => !!tracker.currentWidget,
+      isToggled: () => !!extension.of(tracker.currentWidget)?.authoring,
+      execute: () => {
+        const badges = extension.of(tracker.currentWidget);
+        if (badges) {
+          badges.authoring = !badges.authoring;
+        }
+      }
+    });
+    app.commands.addCommand(CELL_SETTINGS_COMMAND, {
+      label: 'Nbgrader Settings of the Cell…',
+      caption: 'Change the nbgrader type, ID and points of the active cell',
+      isEnabled: () => !!tracker.currentWidget,
+      execute: () => extension.of(tracker.currentWidget)?.openActiveCell()
+    });
+    app.contextMenu.addItem({
+      command: CELL_SETTINGS_COMMAND,
+      selector: '.jp-Notebook .jp-Cell',
+      rank: 102
+    });
+
     if (settingRegistry) {
       try {
         const settings = await settingRegistry.load(CELL_BADGES_PLUGIN_ID);

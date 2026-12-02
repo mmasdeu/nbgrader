@@ -4,8 +4,8 @@
   "properties": {
     "enabled": {
       "type": "boolean",
-      "title": "Show nbgrader badges above the cells",
-      "description": "Show the type, points and ID of each nbgrader cell (and the problems found in it) above the cell, in notebooks that are being turned into an assignment.",
+      "title": "Show nbgrader badges on the cells",
+      "description": "Show the type, points and ID of each nbgrader cell on the cell (and the problems found in it), and the Create assignment button in the notebook toolbar, in notebooks that are being turned into an assignment.",
       "default": true
     }
   },

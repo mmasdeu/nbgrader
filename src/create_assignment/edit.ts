@@ -48,8 +48,12 @@ export function applyEdit(
   toolData.id = typed !== '' ? typed : previous?.getGradeId() || suggestId(edit.type);
 
   let invalidPoints = false;
-  const points = edit.points.trim() === '' ? NaN : Number(edit.points);
-  if (Number.isNaN(points) || points < 0) {
+  const empty = edit.points.trim() === '';
+  const points = empty ? NaN : Number(edit.points);
+  if (empty && !previous?.isGradable()) {
+    // the field was not there (the cell was not worth points yet): one point to start with
+    toolData.points = 1;
+  } else if (Number.isNaN(points) || points < 0) {
     invalidPoints = true;
     toolData.points = previous?.getPoints() ?? 0;
   } else {

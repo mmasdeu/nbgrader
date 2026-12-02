@@ -1,209 +1,16 @@
-.nbgrader-CreateAssignmentWidget {
-  background: var(--jp-layout-color1);
-  color: var(--jp-ui-font-color1);
-}
-
-.nbgrader-NotebookPanelWidget {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-}
-
-.nbgrader-NotebookHeaderWidget {
-  padding-top: 12px;
-  border-bottom: solid var(--jp-border-color1) var(--jp-border-width);
-  box-shadow: var(--jp-toolbar-box-shadow);
-}
-
-.nbgrader-NotebookHeaderWidget>* {
-  padding: 0 12px;
-}
-
-.nbgrader-TotalPointsInput {
-  width: 5em;
-  height: 24px;
-  text-align: right;
-  line-height: 10px;
-  margin-left: 0.3em;
-  margin-right: 0.3em;
-
-  background: var(--jp-input-background);
-  font-size: var(--jp-ui-font-size1);
-  font-family: var(--jp-content-font-family);
-  color: var(--jp-ui-font-color0);
-  border: var(--jp-border-width) solid var(--jp-border-color1);
-  flex: 1 1 auto;
-  padding: 0 8px 0 8px;
-  outline: none;
-}
-
-.nbgrader-NotebookWidget {
-  height: 100%;
-}
-
-.nbgrader-CellWidget {
-  margin-top: 12px;
-  height: auto;
-  border-style: solid;
-  border-width: 0 0 var(--jp-border-width) 0;
-  border-color: var(--jp-border-color2);
-}
-
-.nbgrader-CellWidget:last-child {
-  border-width: 0;
-}
-
-.nbgrader-CellWidget>div {
-  padding: 0 12px 0 6px;
-  border-style: solid;
-  border-width: 0 0 0 6px;
-  border-color: var(--jp-ui-font-color0);
-}
-
-.nbgrader-CellWidget.nbgrader-mod-active>div {
-  border-color: var(--jp-brand-color1);
-}
-
-.nbgrader-CellWidget input {
-  background: var(--jp-input-background);
-  font-size: var(--jp-ui-font-size1);
-  font-family: var(--jp-content-font-family);
-  color: var(--jp-ui-font-color0);
-  border: var(--jp-border-width) solid var(--jp-border-color1);
-  flex: 1 1 auto;
-  padding: 0 8px 0 8px;
-  outline: none;
-}
-
-.nbgrader-CellWidget .jp-select-wrapper {
-  display: inline-flex;
-  font-size: var(--jp-ui-font-size1);
-  margin-bottom: 0;
-}
-
-.nbgrader-CellWidget .jp-select-wrapper select.jp-mod-styled {
-  font-size: var(--jp-ui-font-size1);
-}
-
-.nbgrader-CellWidget .nbgrader-mod-uneditable {
-  visibility: hidden;
-}
-
-.nbgrader-CellWidget select {
-  padding-right: 25px;
-}
-
-.nbgrader-CellWidget select:hover {
-  cursor: pointer;
-}
-
-.nbgrader-NotebookPoints, .nbgrader-CellHeader, .nbgrader-CellType, .nbgrader-CellPoints, .nbgrader-CellId {
-  margin-bottom: 12px;
-}
-
-.nbgrader-CellWidget>label {
-  font-size: var(--jp-ui-font-size1);
-}
-
-.nbgrader-CellHeader {
-  display: grid;
-  grid-template-columns: auto max-content;
-  background-color: var(--jp-layout-color2);
-  padding: 0 0.5em;
-}
-
-.nbgrader-CellHeader>.jp-InputPrompt {
-  border-width: 0;
-  padding-left: 0;
-  text-align: left;
-  margin: auto 0;
-}
-
-.nbgrader-CellHeader>* {
-  color: var(--jp-layout-color5);
-}
-
-.nbgrader-CellHeader>.nbgrader-LockButton {
-  margin: auto 0;
-  padding: 0.25em;
-  cursor: default;
-}
-
-.nbgrader-LockButton {
-  opacity: 0;
-}
-
-.nbgrader-LockButton.nbgrader-mod-locked {
-  opacity: 1;
-}
-
-.nbgrader-CellPoints input {
-    width: 5em;
-    height: 22px;
-    text-align: right;
-    line-height: 10px;
-}
-
-.nbgrader-CellId input {
-    height: 22px;
-    text-align: left;
-}
-
-/* problems found in the cells */
-.nbgrader-IssuesWidget {
-  flex: 0 0 auto;
-  max-height: 30%;
-  overflow-y: auto;
-  padding: 6px 12px;
-  border-bottom: solid var(--jp-border-color1) var(--jp-border-width);
-  font-size: var(--jp-ui-font-size1);
-}
-
-.nbgrader-IssuesWidget .nbgrader-IssuesHeader {
-  font-weight: bold;
-  margin-bottom: 4px;
-}
-
-.nbgrader-IssuesWidget ul {
-  margin: 0;
-  padding-left: 1.2em;
-}
-
-.nbgrader-IssuesWidget li.nbgrader-mod-error {
-  color: var(--jp-error-color1);
-}
-
-.nbgrader-IssuesWidget li.nbgrader-mod-warning {
-  color: var(--jp-warn-color1);
-}
-
-.nbgrader-IssuesWidget li a {
-  color: inherit;
-  text-decoration: underline;
-}
-
-.nbgrader-CellWidget.nbgrader-mod-error>div {
-  border-color: var(--jp-error-color1);
-}
-
-.nbgrader-CellWidget.nbgrader-mod-warning>div {
-  border-color: var(--jp-warn-color1);
-}
-
-.nbgrader-CellPoints input.nbgrader-mod-invalid {
-  outline: 2px solid var(--jp-error-color1);
-}
-
 /*
  * The cells of an assignment being created are tinted by type (the colour
  * covers the whole cell, edge to edge), with a coloured bar on the left, and
- * the badge is pinned to the top right corner of the cell. It is taken out of
+ * the badge is pinned in a strip at the top left of the cell. It is taken out of
  * the layout (absolute), so it can neither move the content nor end up above
  * or below the cell whatever order JupyterLab puts the cell's children in.
  */
 .jp-Notebook .jp-Cell[data-nbgrader-type] {
   --nbgrader-cell-color: var(--jp-layout-color4);
   position: relative;
+  /* a strip at the top of the cell for the badge, away from JupyterLab's own
+     cell toolbar, which floats over the top right corner of the active cell */
+  padding-top: 22px;
   background-color: color-mix(in srgb, var(--nbgrader-cell-color) 14%, transparent);
   box-shadow: inset 5px 0 0 var(--nbgrader-cell-color);
 }
@@ -237,13 +44,13 @@
 
 .jp-Notebook .jp-Cell > .nbgrader-CellBadge {
   position: absolute;
-  top: 0;
-  right: 12px;
+  top: 2px;
+  left: 14px;
   z-index: 2;
   margin: 0;
   padding: 0 8px;
   border: none;
-  border-radius: 0 0 4px 4px;
+  border-radius: 3px;
   cursor: pointer;
   font-family: inherit;
   font-size: var(--jp-ui-font-size0);
@@ -322,14 +129,67 @@
   color: var(--jp-error-color1);
 }
 
-.nbgrader-CellTypeHelp {
-  margin-top: 4px;
-  font-size: var(--jp-ui-font-size0);
-  color: var(--jp-ui-font-color2);
+/* a cell without nbgrader settings, in the "Create assignment" mode: a quiet button */
+.jp-Notebook .jp-Cell[data-nbgrader-type='none'] {
+  padding-top: 22px;
+  background-color: transparent;
+  box-shadow: none;
 }
 
-.nbgrader-PointsBreakdown {
-  margin-top: 2px;
-  font-size: var(--jp-ui-font-size0);
+.jp-Notebook .jp-Cell[data-nbgrader-type='none'] > .nbgrader-CellBadge {
   color: var(--jp-ui-font-color2);
+  background: var(--jp-layout-color2);
+  border: 1px dashed var(--jp-border-color1);
+  opacity: 0.8;
+}
+
+.jp-Notebook .jp-Cell[data-nbgrader-type='none'] > .nbgrader-CellBadge:hover {
+  opacity: 1;
+}
+
+/* the toolbar buttons */
+.nbgrader-ToolbarButton {
+  margin: 0 4px;
+  padding: 0 8px;
+  height: 24px;
+  align-self: center;
+  border: var(--jp-border-width) solid var(--jp-border-color1);
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: var(--jp-ui-font-size1);
+  color: var(--jp-ui-font-color1);
+  background: var(--jp-layout-color1);
+}
+
+.nbgrader-ToolbarButton:hover {
+  background: var(--jp-layout-color2);
+}
+
+.nbgrader-AuthoringToggle[aria-pressed='true'] {
+  color: #fff;
+  background: var(--jp-brand-color1);
+  border-color: var(--jp-brand-color1);
+}
+
+.nbgrader-Summary[data-issues='error'] {
+  color: var(--jp-error-color1);
+  border-color: var(--jp-error-color1);
+}
+
+.nbgrader-Summary[data-issues='warning'] {
+  border-color: var(--jp-warn-color1);
+}
+
+.nbgrader-Summary[data-issues='none'] {
+  cursor: default;
+}
+
+/* the list of problems */
+.nbgrader-BadgePopup-issues li.nbgrader-mod-warning {
+  color: var(--jp-warn-color1);
+}
+
+.nbgrader-BadgePopup-issues li a {
+  color: inherit;
+  text-decoration: underline;
 }

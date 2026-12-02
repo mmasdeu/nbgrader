@@ -4,6 +4,7 @@ import { ICellModel } from '@jupyterlab/cells';
 import { INotebookTracker, NotebookPanel } from '@jupyterlab/notebook';
 
 import { CellModel, ToolData } from './create_assignment_model';
+import { TYPE_HELP, TYPE_LABELS } from './badge';
 import { suggestId } from './ids';
 import { idCells } from './lint_model';
 import { ITemplateCell, QuestionKind, questionTemplate, wrapHiddenTests, wrapSolution } from './snippets';
@@ -16,6 +17,16 @@ export const commandIDs = {
   addAutogradedQuestion: 'nbgrader:add-autograded-question',
   addWrittenQuestion: 'nbgrader:add-written-question',
   addTask: 'nbgrader:add-task'
+};
+
+/** Commands that set the nbgrader type of the active cell. */
+const typeCommandIDs: { [type: string]: string } = {
+  '': 'nbgrader:set-type-none',
+  solution: 'nbgrader:set-type-solution',
+  tests: 'nbgrader:set-type-tests',
+  manual: 'nbgrader:set-type-manual',
+  task: 'nbgrader:set-type-task',
+  readonly: 'nbgrader:set-type-readonly'
 };
 
 const CATEGORY = 'Nbgrader';
@@ -177,7 +188,30 @@ export const createAssignmentCommands: JupyterFrontEndPlugin<void> = {
       execute: run(panel => addQuestion(panel, 'task'))
     });
 
-    for (const id of Object.values(commandIDs)) {
+    for (const type of Object.keys(typeCommandIDs)) {
+      const cellTypeAllowed = (cellType: string) => !(cellType !== 'code' && (type === 'solution' || type === 'tests'));
+      commands.addCommand(typeCommandIDs[type], {
+        label: type === '' ? 'Set Cell Type: Not Graded' : `Set Cell Type: ${TYPE_LABELS[type]}`,
+        caption: TYPE_HELP[type],
+        isEnabled: () => {
+          const model = tracker.currentWidget?.content.activeCell?.model;
+          return isEnabled() && !!model && cellTypeAllowed(model.type);
+        },
+        execute: run(panel => {
+          const model = panel.content.activeCell?.model;
+          if (!model) {
+            return;
+          }
+          if (type === '') {
+            CellModel.setNbgraderData(null, model);
+          } else {
+            setType(panel, model, type as ToolData['type'], 1);
+          }
+        })
+      });
+    }
+
+    for (const id of [...Object.values(commandIDs), ...Object.values(typeCommandIDs)]) {
       palette?.addItem({ command: id, category: CATEGORY });
     }
     const selector = '.jp-Notebook .jp-Cell';

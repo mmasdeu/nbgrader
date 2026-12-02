@@ -8,12 +8,11 @@ import { ISettingRegistry } from "@jupyterlab/settingregistry";
 import { ServerConnection } from "@jupyterlab/services";
 import { INotebookShell } from "@jupyter-notebook/application";
 import { INotebookTree } from "@jupyter-notebook/tree";
-import { Menu, Panel } from '@lumino/widgets';
+import { Menu } from '@lumino/widgets';
 
 import { AssignmentListWidget } from "./assignment_list/index";
 import { FormgraderWidget } from "./formgrader/index";
 import { CourseListWidget } from "./course_list/index";
-import { CreateAssignmentWidget } from "./create_assignment/index";
 import { ButtonExtension } from "./validate_assignment/index";
 import { pasteGuardExtension } from "./paste_guard/index";
 import { cellBadgesExtension } from "./create_assignment/badges";
@@ -28,7 +27,6 @@ const pluginIDs = {
   assignmentsList: '@jupyter/nbgrader:assignment-list',
   coursesList: '@jupyter/nbgrader:course-list',
   formgrader: '@jupyter/nbgrader:formgrader',
-  createAssignment: '@jupyter/nbgrader:create-assignment',
   validateAssignment: '@jupyter/nbgrader:validate-assignment'
 }
 
@@ -376,43 +374,6 @@ const formgraderExtension: JupyterFrontEndPlugin<void> = {
 };
 
 /**
- * Create assignment plugin.
- */
-const createAssignmentExtension: JupyterFrontEndPlugin<void> = {
-  id: pluginIDs.createAssignment,
-  autoStart: true,
-  requires: [INotebookTracker],
-  optional: [ILabShell],
-  activate: (
-    app: JupyterFrontEnd,
-    tracker: INotebookTracker,
-    labShell: ILabShell | null
-  ) => {
-    const panel = new Panel();
-    panel.node.style.overflowY = 'auto';
-    const createAssignmentWidget = new CreateAssignmentWidget(tracker, labShell);
-    panel.addWidget(createAssignmentWidget);
-    panel.id = 'nbgrader-create_assignemnt';
-    panel.title.label = 'Create Assignment';
-    panel.title.caption = 'Nbgrader Create Assignment';
-
-    app.shell.add(panel, 'right');
-
-    app.commands.addCommand(commandIDs.openCreateAssignment, {
-      label: 'Create assignment',
-      isEnabled: () => {
-        return createAssignmentWidget.isAvailable();
-      },
-      execute: () => {
-        app.shell.activateById(panel.id);
-      }
-    })
-    console.debug('Extension "create_assignment" activated.');
-  }
-};
-
-
-/**
  * Validate assignment plugin.
  */
 const validateAssignmentExtension: JupyterFrontEndPlugin<void> = {
@@ -430,7 +391,6 @@ export default [
   formgraderExtension,
   assignmentListExtension,
   courseListExtension,
-  createAssignmentExtension,
   validateAssignmentExtension,
   pasteGuardExtension,
   cellBadgesExtension,

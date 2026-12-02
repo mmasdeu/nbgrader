@@ -118,6 +118,8 @@ export function describePoints(points: IPointsBreakdown): string {
  * What the popup of a badge shows about a cell.
  */
 export interface IBadgePopup {
+  /** The nbgrader type of the cell ('' for a cell that is not graded). */
+  type: CellType;
   title: string;
   /** What this kind of cell means for the students. */
   help: string;
@@ -128,20 +130,24 @@ export interface IBadgePopup {
 }
 
 /**
- * Describe the nbgrader settings of a cell in full, for the popup that opens
- * when its badge is clicked. Returns null for cells without nbgrader settings.
+ * Describe the nbgrader settings of a cell in full, for the popup of its badge.
+ * A cell without nbgrader settings gets a description too (type '', help for
+ * ordinary cells, no ID or points), so that the popup can make it one.
  */
 export function describePopup(
   data: NbgraderMetadata | null,
   cellType: nbformat.CellType,
   issues: string[] = []
-): IBadgePopup | null {
-  if (data === null) {
-    return null;
-  }
-  const type = data.getType(cellType);
-  if (type === '') {
-    return null;
+): IBadgePopup {
+  const type = data === null ? '' : data.getType(cellType);
+  if (data === null || type === '') {
+    return {
+      type: '',
+      title: 'Not graded',
+      help: TYPE_HELP[''],
+      rows: [{ label: 'Type', value: 'Not graded' }],
+      issues
+    };
   }
   const rows = [{ label: 'Type', value: TYPE_LABELS[type] }];
   rows.push({ label: 'ID', value: data.getGradeId() || '(none)' });
@@ -153,5 +159,5 @@ export function describePopup(
     label: 'Students',
     value: data.isLocked() ? 'cannot edit this cell 🔒' : 'can edit this cell'
   });
-  return { title: TYPE_LABELS[type], help: TYPE_HELP[type], rows, issues };
+  return { type, title: TYPE_LABELS[type], help: TYPE_HELP[type], rows, issues };
 }

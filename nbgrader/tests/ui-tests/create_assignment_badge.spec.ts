@@ -61,9 +61,15 @@ test.describe('cell badges', () => {
 });
 
 test.describe('badge popups', () => {
-  test('cells without nbgrader settings have no popup', () => {
-    expect(describePopup(null, 'code')).toBeNull();
-    expect(describePopup(meta({ grade: false, solution: false, locked: false }), 'code')).toBeNull();
+  test('cells without nbgrader settings get a popup that can make them nbgrader cells', () => {
+    for (const data of [null, meta({ grade: false, solution: false, locked: false })]) {
+      const popup = describePopup(data, 'code', ['a problem']);
+      expect(popup.type).toBe('');
+      expect(popup.title).toBe('Not graded');
+      expect(popup.help).toBe(TYPE_HELP['']);
+      expect(popup.rows).toEqual([{ label: 'Type', value: 'Not graded' }]);
+      expect(popup.issues).toEqual(['a problem']);
+    }
   });
 
   test('autograded tests', () => {
@@ -71,6 +77,7 @@ test.describe('badge popups', () => {
       'Points must be positive'
     ]);
     expect(popup).toEqual({
+      type: 'tests',
       title: TYPE_LABELS.tests,
       help: TYPE_HELP.tests,
       rows: [

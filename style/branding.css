@@ -16,9 +16,8 @@ body[data-jp-theme-light='false'] {
   --nbgrader-accent-light: #38214a;
 }
 
-/* the nbgrader panels (assignment list, course list, create assignment) */
-.nbgrader-mainarea-widget,
-.nbgrader-CreateAssignmentWidget {
+/* the nbgrader panels (assignment list, course list) */
+.nbgrader-mainarea-widget {
   border-top: 4px solid var(--nbgrader-accent);
 }
 
@@ -27,8 +26,7 @@ body[data-jp-theme-light='false'] {
   color: var(--nbgrader-accent);
 }
 
-.nbgrader-mainarea-widget .btn-primary,
-.nbgrader-CreateAssignmentWidget .btn-primary {
+.nbgrader-mainarea-widget .btn-primary {
   color: #fff;
   background-color: var(--nbgrader-accent);
   border-color: var(--nbgrader-accent-dark);
@@ -40,20 +38,10 @@ body[data-jp-theme-light='false'] {
   border-color: var(--nbgrader-accent-dark);
 }
 
-.nbgrader-NotebookHeaderWidget {
-  border-bottom: 3px solid var(--nbgrader-accent);
-}
-
-.nbgrader-CellWidget > div {
-  border-left-color: var(--nbgrader-accent);
-}
-
-.nbgrader-CellWidget.nbgrader-mod-error > div {
-  border-color: var(--jp-error-color1);
-}
-
-.nbgrader-CellWidget.nbgrader-mod-warning > div {
-  border-color: var(--jp-warn-color1);
+/* the toolbar of a notebook */
+.nbgrader-AuthoringToggle[aria-pressed='true'] {
+  background: var(--nbgrader-accent);
+  border-color: var(--nbgrader-accent-dark);
 }
 
 /* badges and popups on the cells */

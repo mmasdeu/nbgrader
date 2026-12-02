@@ -99,38 +99,6 @@ const saveNotebook = async (page: IJupyterLabPageFixture): Promise<void> => {
   }
 }
 /*
- * Activate assignment toolbar.
- */
-const activateToolbar = async (page: IJupyterLabPageFixture) => {
-  if ((await page.locator(".nbgrader-NotebookWidget").count()) > 0) {
-    if (await page.locator(".nbgrader-NotebookWidget").isVisible()) {
-      return;
-    }
-  }
-
-  if (isNotebook) {
-    await page.menu.clickMenuItem(
-      "View>Right Sidebar>Show Nbgrader Create Assignment"
-    );
-  } else {
-    const widget_button = page.locator(
-      ".lm-TabBar-tab[title='Nbgrader Create Assignment']"
-    );
-    const button_position = await widget_button.boundingBox();
-
-    if (button_position === null)
-      throw new Error("Cannot get the position of the create assignment button.");
-
-    await page.mouse.click(
-      button_position.x + button_position.width / 2,
-      button_position.y + button_position.height / 2
-    );
-  }
-
-  await expect(page.locator(".nbgrader-NotebookWidget")).toBeVisible();
-};
-
-/*
  * Get the nbgrader's metadata of a cell.
  */
 const getCellMetadata = async (
@@ -144,606 +112,158 @@ const getCellMetadata = async (
 };
 
 /*
- * Set points to a notebook cell.
+ * Open a notebook and turn on the "Create assignment" mode: a button on every cell.
  */
-const setPoints = async (
-  page: IJupyterLabPageFixture,
-  points: number = 0,
-  index: number = 0
-) => {
-  await page
-    .locator(".nbgrader-CellPoints input")
-    .nth(index)
-    .fill(points.toString());
+const openAndActivate = async (page: IJupyterLabPageFixture, tmpPath: string, name = "blank.ipynb") => {
+  if (isNotebook) {
+    await page.goto(`notebooks/${tmpPath}/${name}`);
+  } else {
+    await page.notebook.open(name);
+    await page.notebook.activate(name);
+  }
+  await page.locator(".nbgrader-AuthoringToggle").click();
+  await expect(page.locator(".nbgrader-AuthoringToggle")).toHaveAttribute("aria-pressed", "true");
+};
+
+/*
+ * Open the popup of the nbgrader settings of a cell (by clicking its button).
+ */
+const openPopup = async (page: IJupyterLabPageFixture, index = 0) => {
+  await page.locator(".jp-Notebook .jp-Cell").nth(index).locator(".nbgrader-CellBadge").click();
+  await expect(page.locator(".nbgrader-BadgePopup")).toBeVisible();
+};
+
+/*
+ * Choose the type of the cell in its popup (the popup stays open).
+ */
+const selectType = async (page: IJupyterLabPageFixture, type: string) => {
+  await page.locator(".nbgrader-BadgePopup select").selectOption(type);
+};
+
+const setPopupField = async (page: IJupyterLabPageFixture, field: "id" | "points", value: string) => {
+  await page.locator(`.nbgrader-BadgePopup input.nbgrader-BadgePopup-${field}`).fill(value);
   await page.keyboard.press("Enter");
 };
 
-/*
- * Set id to a notebook cell
- */
-const setId = async (
-  page: IJupyterLabPageFixture,
-  id: string = "foo",
-  index: number = 0
-) => {
-  await page.locator(".nbgrader-CellId input").nth(index).fill(id);
-  await page.keyboard.press("Enter");
-};
+const summary = (page: IJupyterLabPageFixture) => page.locator(".nbgrader-Summary");
 
 /*
- * Select type of assignment of a cell in nbgrader toolbar
+ * Without the mode, a notebook is left alone (no badge, no summary).
  */
-const selectInToolbar = async (
-  page: IJupyterLabPageFixture,
-  text: string,
-  index: number = 0
-) => {
-  var select = page.locator(".nbgrader-NotebookWidget select").nth(index);
-  await select.selectOption(text);
-};
+test("no buttons without the mode", async ({ page, tmpPath }) => {
+  if (isNotebook) {
+    await page.goto(`notebooks/${tmpPath}/blank.ipynb`);
+  } else {
+    await page.notebook.open("blank.ipynb");
+    await page.notebook.activate("blank.ipynb");
+  }
+  await expect(page.locator(".nbgrader-AuthoringToggle")).toBeVisible();
+  await expect(page.locator(".nbgrader-CellBadge")).toHaveCount(0);
+  await expect(summary(page)).toBeHidden();
+});
 
 /*
- * Get the total points of an assignment
- */
-const getTotalPoints = async (
-  page: IJupyterLabPageFixture,
-  index: number = 0
-) => {
-  return parseFloat(
-    await page.locator(".nbgrader-TotalPointsInput").nth(0).inputValue()
-  );
-};
-
-/*
- * Create a new cell in current notebook
- */
-const createNewCell = async (
-  page: IJupyterLabPageFixture,
-  after: number = 0
-) => {
-  await page.locator(".jp-Cell .jp-InputArea-prompt").nth(after).click();
-  await page.keyboard.press("b");
-};
-
-/*
- * Delete a cell in current notebook
- */
-const deleteCell = async (page: IJupyterLabPageFixture, index: number = 0) => {
-  await page.locator(".jp-Cell .jp-InputArea-prompt").nth(index).click();
-  await page.keyboard.press("d");
-  await page.keyboard.press("d");
-};
-
-/*
- * Test manipulating a manually graded cell
+ * Make a cell a manually graded cell, set its points and ID, and remove it again.
  */
 test("manual cell", async ({ page, tmpPath }) => {
-
-  if (isNotebook) {
-    await page.goto(`notebooks/${tmpPath}/blank.ipynb`);
-  } else {
-    await page.notebook.open("blank.ipynb");
-    await page.notebook.activate("blank.ipynb");
-  }
-
-  await activateToolbar(page);
-
+  await openAndActivate(page, tmpPath);
   expect(await getCellMetadata(page)).toBeUndefined();
 
-  await selectInToolbar(page, "manual");
-
-  var metadata = await getCellMetadata(page);
+  await openPopup(page);
+  await selectType(page, "manual");
+  let metadata = await getCellMetadata(page);
   expect(metadata).toHaveProperty("solution", true);
   expect(metadata).toHaveProperty("grade", true);
   expect(metadata).toHaveProperty("locked", false);
+  expect(metadata).toHaveProperty("points", 1);
+  expect(metadata["grade_id"]).toBeTruthy();
 
-  await expect(page.locator(".nbgrader-CellId >> nth=0")).toBeVisible();
-  await expect(page.locator(".nbgrader-CellPoints >> nth=0")).toBeVisible();
-  await expect(page.locator(".nbgrader-LockButton >> nth=0")).toBeVisible();
-
-  await setPoints(page, 2);
+  await setPopupField(page, "points", "2");
   expect(await getCellMetadata(page)).toHaveProperty("points", 2);
-
-  expect((await getCellMetadata(page))["grade_id"]).toEqual(
-    expect.stringMatching("^cell-")
-  );
-  await setId(page);
+  await setPopupField(page, "id", "foo");
   expect(await getCellMetadata(page)).toHaveProperty("grade_id", "foo");
+  await expect(summary(page)).toContainText("2 pts");
 
   await saveNotebook(page);
 
-  await selectInToolbar(page, "");
+  await selectType(page, "");
   expect(await getCellMetadata(page)).toBeUndefined();
 });
 
 /*
- * Test manipulating a task cell
+ * Task cells.
  */
 test("task cell", async ({ page, tmpPath }) => {
-
-  if (isNotebook) {
-    await page.goto(`notebooks/${tmpPath}/task.ipynb`);
-  } else {
-    await page.notebook.open("task.ipynb");
-    await page.notebook.activate("task.ipynb");
-  }
-
-  await activateToolbar(page);
-
-  expect(await getCellMetadata(page)).toBeUndefined();
-
-  await selectInToolbar(page, "task");
-
-  var metadata = await getCellMetadata(page);
-  expect(metadata).toHaveProperty("solution", false);
-  expect(metadata).toHaveProperty("grade", false);
+  await openAndActivate(page, tmpPath);
+  await openPopup(page);
+  await selectType(page, "task");
+  const metadata = await getCellMetadata(page);
+  expect(metadata).toHaveProperty("task", true);
   expect(metadata).toHaveProperty("locked", true);
-
-  await expect(page.locator(".nbgrader-CellId >> nth=0")).toBeVisible();
-  await expect(page.locator(".nbgrader-CellPoints >> nth=0")).toBeVisible();
-
-  await setPoints(page, 2);
-  expect(await getCellMetadata(page)).toHaveProperty("points", 2);
-
-  expect((await getCellMetadata(page))["grade_id"]).toEqual(
-    expect.stringMatching("^cell-")
-  );
-  await setId(page);
-  expect(await getCellMetadata(page)).toHaveProperty("grade_id", "foo");
-
-  await saveNotebook(page);
-
-  await selectInToolbar(page, "");
-  expect(await getCellMetadata(page)).toBeUndefined();
+  await setPopupField(page, "points", "3");
+  expect(await getCellMetadata(page)).toHaveProperty("points", 3);
+  await expect(summary(page)).toContainText("3 pts");
 });
 
 /*
- * Test manipulating a solution graded cell
+ * Solution and tests cells, and changing one into the other.
  */
-test("solution cell", async ({ page, tmpPath }) => {
-
-  if (isNotebook) {
-    await page.goto(`notebooks/${tmpPath}/blank.ipynb`);
-  } else {
-    await page.notebook.open("blank.ipynb");
-    await page.notebook.activate("blank.ipynb");
-  }
-
-  await activateToolbar(page);
-
-  expect(await getCellMetadata(page)).toBeUndefined();
-
-  await selectInToolbar(page, "solution");
-
-  var metadata = await getCellMetadata(page);
+test("solution and tests cells", async ({ page, tmpPath }) => {
+  await openAndActivate(page, tmpPath);
+  await openPopup(page);
+  await selectType(page, "solution");
+  let metadata = await getCellMetadata(page);
   expect(metadata).toHaveProperty("solution", true);
   expect(metadata).toHaveProperty("grade", false);
   expect(metadata).toHaveProperty("locked", false);
+  // a solution is not worth points: the field is hidden
+  await expect(page.locator(".nbgrader-BadgePopup input.nbgrader-BadgePopup-points")).toBeHidden();
 
-  await expect(page.locator(".nbgrader-CellId >> nth=0")).toBeVisible();
-
-  expect((await getCellMetadata(page))["grade_id"]).toEqual(
-    expect.stringMatching("^cell-")
-  );
-  await setId(page);
-  expect(await getCellMetadata(page)).toHaveProperty("grade_id", "foo");
-
-  await saveNotebook(page);
-
-  await selectInToolbar(page, "");
-  expect(await getCellMetadata(page)).toBeUndefined();
-});
-
-/*
- * Test manipulating a test graded cell
- */
-test("tests cell", async ({ page, tmpPath }) => {
-
-  if (isNotebook) {
-    await page.goto(`notebooks/${tmpPath}/blank.ipynb`);
-  } else {
-    await page.notebook.open("blank.ipynb");
-    await page.notebook.activate("blank.ipynb");
-  }
-
-  await activateToolbar(page);
-
-  expect(await getCellMetadata(page)).toBeUndefined();
-
-  await selectInToolbar(page, "tests");
-
-  var metadata = await getCellMetadata(page);
+  await selectType(page, "tests");
+  metadata = await getCellMetadata(page);
   expect(metadata).toHaveProperty("solution", false);
   expect(metadata).toHaveProperty("grade", true);
   expect(metadata).toHaveProperty("locked", true);
-
-  await expect(page.locator(".nbgrader-CellId >> nth=0")).toBeVisible();
-  await expect(page.locator(".nbgrader-CellPoints >> nth=0")).toBeVisible();
-  await expect(page.locator(".nbgrader-LockButton >> nth=0")).toBeVisible();
-
-  await setPoints(page, 2);
-  expect(await getCellMetadata(page)).toHaveProperty("points", 2);
-
-  expect((await getCellMetadata(page))["grade_id"]).toEqual(
-    expect.stringMatching("^cell-")
-  );
-  await setId(page);
-  expect(await getCellMetadata(page)).toHaveProperty("grade_id", "foo");
-
-  await saveNotebook(page);
-
-  await selectInToolbar(page, "");
-  expect(await getCellMetadata(page)).toBeUndefined();
+  await expect(page.locator(".nbgrader-BadgePopup input.nbgrader-BadgePopup-points")).toBeVisible();
 });
 
 /*
- * Test converting cell's type
- */
-test("tests to solution cell", async ({ page, tmpPath }) => {
-
-  if (isNotebook) {
-    await page.goto(`notebooks/${tmpPath}/blank.ipynb`);
-  } else {
-    await page.notebook.open("blank.ipynb");
-    await page.notebook.activate("blank.ipynb");
-  }
-
-  await activateToolbar(page);
-
-  expect(await getCellMetadata(page)).toBeUndefined();
-
-  await selectInToolbar(page, "tests");
-
-  var metadata = await getCellMetadata(page);
-  expect(metadata).toHaveProperty("solution", false);
-  expect(metadata).toHaveProperty("grade", true);
-  expect(metadata).toHaveProperty("locked", true);
-
-  await expect(page.locator(".nbgrader-CellId >> nth=0")).toBeVisible();
-  await expect(page.locator(".nbgrader-CellPoints >> nth=0")).toBeVisible();
-  await expect(page.locator(".nbgrader-LockButton >> nth=0")).toBeVisible();
-
-  await setPoints(page, 2);
-  expect(await getCellMetadata(page)).toHaveProperty("points", 2);
-
-  expect((await getCellMetadata(page))["grade_id"]).toEqual(
-    expect.stringMatching("^cell-")
-  );
-  await setId(page);
-  expect(await getCellMetadata(page)).toHaveProperty("grade_id", "foo");
-
-  await saveNotebook(page);
-
-  await selectInToolbar(page, "solution");
-  var metadata = await getCellMetadata(page);
-  expect(metadata).toHaveProperty("solution", true);
-  expect(metadata).toHaveProperty("grade", false);
-  expect(metadata).toHaveProperty("locked", false);
-  expect(metadata["points"]).toBeUndefined();
-  await saveNotebook(page);
-
-  await selectInToolbar(page, "");
-  expect(await getCellMetadata(page)).toBeUndefined();
-});
-
-/*
- * Tests on locked cell
- */
-test("locked cell", async ({ page, tmpPath }) => {
-
-  if (isNotebook) {
-    await page.goto(`notebooks/${tmpPath}/blank.ipynb`);
-  } else {
-    await page.notebook.open("blank.ipynb");
-    await page.notebook.activate("blank.ipynb");
-  }
-
-  await activateToolbar(page);
-
-  expect(await getCellMetadata(page)).toBeUndefined();
-
-  await selectInToolbar(page, "readonly");
-
-  var metadata = await getCellMetadata(page);
-  expect(metadata).toHaveProperty("solution", false);
-  expect(metadata).toHaveProperty("grade", false);
-  expect(metadata).toHaveProperty("locked", true);
-
-  await expect(page.locator(".nbgrader-CellId >> nth=0")).toBeVisible();
-  await expect(page.locator(".nbgrader-LockButton >> nth=0")).toBeVisible();
-
-  expect((await getCellMetadata(page))["grade_id"]).toEqual(
-    expect.stringMatching("^cell-")
-  );
-  await setId(page);
-  expect(await getCellMetadata(page)).toHaveProperty("grade_id", "foo");
-
-  await saveNotebook(page);
-
-  await selectInToolbar(page, "");
-  expect(await getCellMetadata(page)).toBeUndefined();
-});
-
-/*
- * Test focus using TAB key
- */
-test("tab key", async ({ page, tmpPath }) => {
-
-  if (isNotebook) {
-    await page.goto(`notebooks/${tmpPath}/blank.ipynb`);
-  } else {
-    await page.notebook.open("blank.ipynb");
-    await page.notebook.activate("blank.ipynb");
-  }
-
-  await activateToolbar(page);
-
-  // make the cell manually grading
-  await selectInToolbar(page, "manual");
-
-  // focus on cell type
-  await page.locator(".nbgrader-CellType select").focus();
-  await expect(page.locator(".nbgrader-CellType select")).toBeFocused();
-
-  // press tab and focus on ID input
-  await page.keyboard.press("Tab");
-  await expect(page.locator(".nbgrader-CellId input")).toBeFocused();
-
-  // press tab again and focus on points input
-  await page.keyboard.press("Tab");
-  await expect(page.locator(".nbgrader-CellPoints input")).toBeFocused();
-});
-
-/*
- * Test the total points of a notebook
- */
-test("total points", async ({ page, tmpPath }) => {
-
-  if (isNotebook) {
-    await page.goto(`notebooks/${tmpPath}/blank.ipynb`);
-  } else {
-    await page.notebook.open("blank.ipynb");
-    await page.notebook.activate("blank.ipynb");
-  }
-
-  await activateToolbar(page);
-
-  // make sure the total points is zero
-  expect(await getTotalPoints(page)).toBe(0);
-
-  // make it autograder tests and set the points to two
-  await selectInToolbar(page, "tests");
-  await setPoints(page, 2);
-  await setId(page);
-  expect(await getTotalPoints(page)).toBe(2);
-
-  // make it manually graded
-  await selectInToolbar(page, "manual");
-  expect(await getTotalPoints(page)).toBe(2);
-
-  // make it a solution make sure the total points is zero
-  await selectInToolbar(page, "solution");
-  expect(await getTotalPoints(page)).toBe(0);
-
-  // make it task
-  await selectInToolbar(page, "task");
-  expect(await getTotalPoints(page)).toBe(0);
-  await setPoints(page, 2);
-  expect(await getTotalPoints(page)).toBe(2);
-
-  // create a new cell
-  await createNewCell(page);
-
-  // make it a test cell and check if total points is 3
-  await selectInToolbar(page, "tests", 1);
-  await setPoints(page, 1, 1);
-  await setId(page, "bar", 1);
-  expect(await getTotalPoints(page)).toBe(3);
-
-  // delete the first cell
-  await deleteCell(page);
-  expect(await getTotalPoints(page)).toBe(1);
-
-  // delete the new cell
-  await deleteCell(page);
-  expect(await getTotalPoints(page)).toBe(0);
-});
-
-/*
- * Test the total points of a notebook using task cell
- */
-test("task total points", async ({ page, tmpPath }) => {
-
-  if (isNotebook) {
-    await page.goto(`notebooks/${tmpPath}/task.ipynb`);
-  } else {
-    await page.notebook.open("task.ipynb");
-    await page.notebook.activate("task.ipynb");
-  }
-
-  await activateToolbar(page);
-
-  // make sure the total points is zero
-  expect(await getTotalPoints(page)).toBe(0);
-
-  // make cell autograded task and set the points to two
-  await selectInToolbar(page, "task");
-  await setPoints(page, 2);
-  await setId(page);
-  expect(await getTotalPoints(page)).toBe(2);
-
-  // make cell manually graded
-  await selectInToolbar(page, "manual");
-  expect(await getTotalPoints(page)).toBe(2);
-
-  // make cell a none graded and make sure the total points is zero
-  await selectInToolbar(page, "");
-  expect(await getTotalPoints(page)).toBe(0);
-
-  // make cell a task again
-  await selectInToolbar(page, "task");
-  expect(await getTotalPoints(page)).toBe(0);
-  await setPoints(page, 2);
-  expect(await getTotalPoints(page)).toBe(2);
-
-  // create a new cell
-  await createNewCell(page);
-
-  // make it a test cell and check if total points is 3
-  await selectInToolbar(page, "tests", 1);
-  await setPoints(page, 1, 1);
-  await setId(page, "bar", 1);
-  expect(await getTotalPoints(page)).toBe(3);
-
-  // delete the first cell
-  await deleteCell(page);
-  expect(await getTotalPoints(page)).toBe(1);
-
-  // delete the new cell
-  await deleteCell(page);
-  expect(await getTotalPoints(page)).toBe(0);
-});
-
-/*
- * Tests on cell ids
- */
-test("cell ids", async ({ page, tmpPath }) => {
-
-  if (isNotebook) {
-    await page.goto(`notebooks/${tmpPath}/blank.ipynb`);
-  } else {
-    await page.notebook.open("blank.ipynb");
-    await page.notebook.activate("blank.ipynb");
-  }
-
-  await activateToolbar(page);
-
-  // turn it into a solution cell with an id
-  await selectInToolbar(page, "solution");
-  await setId(page, "");
-
-  // wait for error on saving with empty id
-  await saveNotebook(page);
-  await waitForErrorModal(page);
-  await closeErrorModal(page);
-
-  // set correct id
-  await setId(page);
-
-  // create a new cell
-  await createNewCell(page);
-
-  // make it a test cell and set the label
-  await selectInToolbar(page, "tests", 1);
-  await setId(page, "foo", 1);
-
-  // wait for error on saving with empty id
-  await saveNotebook(page);
-  await waitForErrorModal(page);
-  await closeErrorModal(page);
-});
-
-/*
- * Tests on task's cell ids
- */
-test("task cell ids", async ({ page, tmpPath }) => {
-
-  if (isNotebook) {
-    await page.goto(`notebooks/${tmpPath}/task.ipynb`);
-  } else {
-    await page.notebook.open("task.ipynb");
-    await page.notebook.activate("task.ipynb");
-  }
-
-  await activateToolbar(page);
-
-  // turn it into a task cell with an id
-  await selectInToolbar(page, "task");
-  await setId(page, "");
-
-  // wait for error on saving with empty id
-  await saveNotebook(page);
-  await waitForErrorModal(page);
-  await closeErrorModal(page);
-
-  // set correct id
-  await setId(page);
-
-  // create a new cell
-  await createNewCell(page);
-
-  // make it a test cell and set the label
-  await selectInToolbar(page, "task", 1);
-  await setId(page, "foo", 1);
-
-  // wait for error on saving with empty id
-  await saveNotebook(page);
-  await waitForErrorModal(page);
-  await closeErrorModal(page);
-});
-
-/*
- * Test attributing negative points
+ * Negative points are refused and the previous points are kept.
  */
 test("negative points", async ({ page, tmpPath }) => {
-
-  if (isNotebook) {
-    await page.goto(`notebooks/${tmpPath}/blank.ipynb`);
-  } else {
-    await page.notebook.open("blank.ipynb");
-    await page.notebook.activate("blank.ipynb");
-  }
-
-  await activateToolbar(page);
-
-  // make sure the total points is zero
-  expect(await getTotalPoints(page)).toBe(0);
-
-  // make it autograder tests and set the points to two
-  await selectInToolbar(page, "tests");
-  await setPoints(page, 2);
-  await setId(page);
-  expect(await getTotalPoints(page)).toBe(2);
+  await openAndActivate(page, tmpPath);
+  await openPopup(page);
+  await selectType(page, "manual");
+  await setPopupField(page, "points", "2");
+  await setPopupField(page, "points", "-1");
   expect(await getCellMetadata(page)).toHaveProperty("points", 2);
-
-  // set the points to negative one
-  await setPoints(page, -1);
-  expect(await getTotalPoints(page)).toBe(0);
-  expect(await getCellMetadata(page)).toHaveProperty("points", 0);
 });
 
 /*
- * Test attributing negative points on task's cell
+ * Two cells with the same ID are reported in the toolbar and listed there.
  */
-test("task negative points", async ({ page, tmpPath }) => {
+test("duplicate ids are reported", async ({ page, tmpPath }) => {
+  await openAndActivate(page, tmpPath);
+  await openPopup(page);
+  await selectType(page, "manual");
+  await setPopupField(page, "id", "same");
+  await page.keyboard.press("Escape");
 
-  if (isNotebook) {
-    await page.goto(`notebooks/${tmpPath}/task.ipynb`);
-  } else {
-    await page.notebook.open("task.ipynb");
-    await page.notebook.activate("task.ipynb");
-  }
+  // a second cell, with the same id
+  await page.locator(".jp-Cell .jp-InputArea-prompt").nth(0).click();
+  await page.keyboard.press("b");
+  await openPopup(page, 1);
+  await selectType(page, "manual");
+  await setPopupField(page, "id", "same");
+  await page.keyboard.press("Escape");
 
-  await activateToolbar(page);
-
-  // make sure the total points is zero
-  expect(await getTotalPoints(page)).toBe(0);
-
-  // make it autograder tests and set the points to two
-  await selectInToolbar(page, "task");
-  await setPoints(page, 2);
-  await setId(page);
-  expect(await getTotalPoints(page)).toBe(2);
-  expect(await getCellMetadata(page)).toHaveProperty("points", 2);
-
-  // set the points to negative one
-  await setPoints(page, -1);
-  expect(await getTotalPoints(page)).toBe(0);
-  expect(await getCellMetadata(page)).toHaveProperty("points", 0);
+  await expect(summary(page)).toContainText("error");
+  await summary(page).click();
+  await expect(page.locator(".nbgrader-BadgePopup-issues li").first()).toBeVisible();
 });
 
 /*
- * Test nbgrader schema version
+ * A notebook with an old version of the metadata offers to update it when it is opened.
  */
 test("schema version", async ({ page, tmpPath }) => {
   if (isNotebook) {
@@ -752,52 +272,19 @@ test("schema version", async ({ page, tmpPath }) => {
     await page.notebook.open("old-schema.ipynb");
     await page.notebook.activate("old-schema.ipynb");
   }
-
-  // activate toolbar should show an error modal
-  await activateToolbar(page);
   await waitForErrorModal(page);
   await closeErrorModal(page);
 });
 
 /*
- * Test an invalid cell type
+ * Code-only types cannot be chosen for a markdown cell.
  */
-test("invalid nbgrader cell type", async ({ page, tmpPath }) => {
-
-  if (isNotebook) {
-    await page.goto(`notebooks/${tmpPath}/blank.ipynb`);
-  } else {
-    await page.notebook.open("blank.ipynb");
-    await page.notebook.activate("blank.ipynb");
-  }
-
-  await activateToolbar(page);
-
-  await selectInToolbar(page, "solution");
-
-  // make the cell a solution cell
-  var metadata = await getCellMetadata(page);
-  expect(metadata).toHaveProperty("solution", true);
-  expect(metadata).toHaveProperty("grade", false);
-  expect(metadata).toHaveProperty("locked", false);
-
-  await expect(page.locator(".nbgrader-CellId")).toBeVisible();
-
-  expect((await getCellMetadata(page))["grade_id"]).toEqual(
-    expect.stringMatching("^cell-")
-  );
-  await setId(page);
-  expect(await getCellMetadata(page)).toHaveProperty("grade_id", "foo");
-
-  await saveNotebook(page);
-
-  // change the cell to markdown
-  await page.locator(".jp-Cell .jp-InputArea-prompt").first().click();
+test("markdown cells cannot be solution or tests cells", async ({ page, tmpPath }) => {
+  await openAndActivate(page, tmpPath);
+  await page.locator(".jp-Cell .jp-InputArea-prompt").nth(0).click();
   await page.keyboard.press("m");
-
-  var metadata = await getCellMetadata(page);
-  expect(metadata).toHaveProperty("solution", false);
-  expect(metadata).toHaveProperty("grade", false);
-  expect(metadata).toHaveProperty("locked", false);
-  expect(metadata).toHaveProperty("grade_id", "foo");
+  await openPopup(page);
+  await expect(page.locator(".nbgrader-BadgePopup select option[value='solution']")).toBeDisabled();
+  await expect(page.locator(".nbgrader-BadgePopup select option[value='tests']")).toBeDisabled();
+  await expect(page.locator(".nbgrader-BadgePopup select option[value='manual']")).toBeEnabled();
 });

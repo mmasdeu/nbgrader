@@ -56,4 +56,10 @@ test.describe('editing a cell in its badge popup', () => {
     expect(applyEdit(null, 'code', { type: 'solution', id: 's', points: '9' }, suggest).data!.data.points)
       .toBeUndefined();
   });
+
+  test('an ordinary cell that gets a type gets an id and one point', () => {
+    const { data, invalidPoints } = applyEdit(null, 'code', { type: 'tests', id: '', points: '' }, suggest);
+    expect(invalidPoints).toBe(false);
+    expect(data!.data).toMatchObject({ grade: true, grade_id: 'suggested-tests', points: 1 });
+  });
 });
