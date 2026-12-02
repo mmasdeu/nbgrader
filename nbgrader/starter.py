@@ -72,6 +72,16 @@ def starter_notebook() -> NotebookNode:
 EXAM_TEMPLATE = os.path.join(os.path.dirname(__file__), "starter_notebooks", "exam.ipynb")
 
 
+#: The same exam in Catalan, as the instructor wrote it (without the header: it comes from `source/header.ipynb`,
+#: see `nbgrader moodle_init`).
+EXAM_CA_TEMPLATE = os.path.join(os.path.dirname(__file__), "starter_notebooks", "exam_ca.ipynb")
+
+
+def exam_ca_notebook() -> NotebookNode:
+    """The exam of ``exam_notebook`` in Catalan (the original), without the header cells."""
+    return nbformat.read(EXAM_CA_TEMPLATE, as_version=4)
+
+
 def exam_notebook() -> NotebookNode:
     """An exam with five problems (10 points; SageMath kernel): a dictionary, a function that
     raises errors, a function on words, a class to extend (twice), and a plot that is graded by
@@ -84,4 +94,5 @@ TEMPLATES = {
     "blank": blank_notebook,
     "starter": starter_notebook,
     "exam": exam_notebook,
+    "exam_ca": exam_ca_notebook,
 }

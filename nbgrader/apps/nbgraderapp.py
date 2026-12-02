@@ -39,7 +39,7 @@ from . import (
     GenerateConfigApp,
     GenerateSolutionApp
 )
-from ..moodle import MoodleCollectApp, MoodleExportApp
+from ..moodle import MoodleCollectApp, MoodleExportApp, MoodleInitApp
 from traitlets.traitlets import MetaHasTraits
 from typing import List
 
@@ -198,6 +198,15 @@ class NbGraderApp(NbGrader):
                 Collect assignment submissions from files and/or archives (zip
                 files) manually downloaded from a LMS.
                 Intended for use by instructors only.
+                """
+            ).strip()
+        ),
+        moodle_init=(
+            MoodleInitApp,
+            dedent(
+                """
+                Set up a course folder for working with Moodle: the
+                configuration, the header of the notebooks and a guide.
                 """
             ).strip()
         ),

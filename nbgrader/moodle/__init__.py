@@ -2,10 +2,13 @@
 grades back. See `nbgrader moodle_collect --help` and `nbgrader moodle_export --help`."""
 from .collect import MoodleCollector, MoodleCollectApp, parse_submission_name
 from .dates import parse_moodle_datetime
+from .init import MoodleInitApp
+from .profile import PROFILES, ProfileError, create_course
 from .export import MoodleExportApp, MoodleExportPlugin, format_grade
 from .sheet import LANGUAGES, MoodleSheet, Row, SheetError
 
 __all__ = [
+    "MoodleInitApp", "PROFILES", "ProfileError", "create_course",
     "LANGUAGES", "MoodleCollectApp", "MoodleCollector", "MoodleExportApp", "MoodleExportPlugin",
     "MoodleSheet", "Row", "SheetError", "format_grade", "parse_moodle_datetime", "parse_submission_name",
 ]

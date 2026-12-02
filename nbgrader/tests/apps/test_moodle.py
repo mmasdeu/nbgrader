@@ -20,7 +20,9 @@ from ...apps import NbGraderAPI
 from ...coursedir import CourseDirectory
 from ...server_extensions.formgrader.apihandlers import MoodleHandler
 from ...moodle import (
-    LANGUAGES, MoodleSheet, SheetError, format_grade, parse_moodle_datetime, parse_submission_name)
+    LANGUAGES, PROFILES, MoodleSheet, ProfileError, SheetError, create_course, format_grade,
+    parse_moodle_datetime, parse_submission_name)
+from ...starter import TEMPLATES, exam_ca_notebook
 from .. import run_nbgrader
 from .base import BaseTestApp
 
@@ -293,3 +295,96 @@ class TestNamesAndDates:
     def test_grades(self):
         assert format_grade(10.0) == "10" and format_grade(7.75) == "7.75" and format_grade(7.5, ",") == "7,5"
         assert format_grade(1 / 3) == "0.33" and format_grade(0.0) == "0"
+
+
+class TestInit(BaseTestApp):
+    """``nbgrader moodle_init`` and the Catalan exam."""
+
+    @pytest.mark.parametrize("language", sorted(PROFILES))
+    def test_course(self, tmp_path, language):
+        course = tmp_path / "Algebra"
+        written = create_course(str(course), language)
+        assert {os.path.basename(p) for p in written} == {"nbgrader_config.py", "header.ipynb", "README.md"}
+        assert (course / "imports").is_dir()
+
+        # the configuration can be read, and has what the UAB uses
+        namespace = {"get_config": Config}
+        exec((course / "nbgrader_config.py").read_text(encoding="utf-8"), namespace)
+        c = namespace["c"]
+        assert c.CourseDirectory.course_id == "Algebra"
+        assert c.IncludeHeaderFooter.header == "source/header.ipynb"
+        assert c.FormgradeExtension.moodle is True
+        assert set(c.ClearSolutions.code_stub) == {"sage", "python"}
+        assert c.ClearSolutions.text_stub == PROFILES[language]["text_stub"]
+
+        header = nbformat.read(str(course / "source" / "header.ipynb"), 4)
+        nbformat.validate(header)
+        assert [cell.cell_type for cell in header.cells] == ["markdown", "code", "markdown"]
+        assert "NIU" in header.cells[1].source or "STUDENT_ID" in header.cells[1].source
+        assert (course / "README.md").read_text(encoding="utf-8").startswith("# ")
+
+    def test_catalan_is_the_default_and_is_the_uab_header(self, tmp_path):
+        create_course(str(tmp_path / "c"))
+        header = nbformat.read(str(tmp_path / "c" / "source" / "header.ipynb"), 4)
+        assert header.cells[1].source == 'NOM = ""\nCOGNOMS = ""\nNIU = "" # (7 dígits)'
+        assert header.cells[0].source.startswith("Abans d'entregar")
+
+    def test_nothing_is_deleted(self, tmp_path):
+        course = tmp_path / "c"
+        create_course(str(course), "ca", course_id="uno")
+        (course / "source" / "work").mkdir()
+        (course / "source" / "work" / "mine.ipynb").write_text("{}")
+        before = (course / "nbgrader_config.py").read_text(encoding="utf-8")
+        with pytest.raises(ProfileError) as e:
+            create_course(str(course), "es")
+        assert "--force" in str(e.value)
+        assert (course / "nbgrader_config.py").read_text(encoding="utf-8") == before      # untouched
+        create_course(str(course), "es", course_id="dos", force=True)
+        assert 'course_id = "dos"' in (course / "nbgrader_config.py").read_text(encoding="utf-8")
+        assert (course / "source" / "work" / "mine.ipynb").read_text() == "{}"            # still there
+
+    def test_unknown_language(self, tmp_path):
+        with pytest.raises(ProfileError):
+            create_course(str(tmp_path / "c"), "fr")
+
+    def test_command(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        out = run_nbgrader(["moodle_init", "Curs", "--language=en", "--course-id=abc101"])
+        assert "Wrote" in out
+        assert 'course_id = "abc101"' in (tmp_path / "Curs" / "nbgrader_config.py").read_text(encoding="utf-8")
+        run_nbgrader(["moodle_init", "Curs"], retcode=1)
+        run_nbgrader(["moodle_init"], retcode=1)
+
+    # ----------------------------------------------------------------- the Catalan exam
+    def test_catalan_exam(self):
+        nb = exam_ca_notebook()
+        nbformat.validate(nb)
+        assert "exam_ca" in TEMPLATES
+        questions = [c for c in nb.cells if "AUTOGRADER TESTS" in c.source]
+        assert len(questions) == 6 and len(nb.cells) == 15           # no header: it comes from source/header.ipynb
+        text = "\n".join(c.source for c in nb.cells)
+        assert "Problema 1" in text and "Compta1" in text and "Diadic" in text    # as the instructor wrote it
+        assert "Count1" not in text and "Dyadic" not in text
+        points = sum(c.metadata.nbgrader.points for c in nb.cells if c.metadata.get("nbgrader", {}).get("grade"))
+        assert points == 10
+        # the corrections of the English exam: the partial credit of 1a is reachable, 1b checks E
+        first, second = questions[0].source, questions[1].source
+        assert "assert D[2]" not in first and "ans = 0.0" in first
+        assert "E == _Ebona" in second and "D ==" not in second.split("### AUTOGRADER TESTS")[1]
+        # and the statement of problem 3 agrees with its examples
+        assert "començant per l'última lletra" in text
+
+    def test_catalan_exam_in_a_uab_course(self, db, course_dir, monkeypatch):
+        """With the header of the course, it gives the 24 cells of the exam of the instructor."""
+        create_course(course_dir, "ca")
+        os.makedirs(join(course_dir, "source", "ExGen"))
+        nbformat.write(exam_ca_notebook(), join(course_dir, "source", "ExGen", "examen.ipynb"))
+        monkeypatch.chdir(course_dir)
+        run_nbgrader(["db", "assignment", "add", "ExGen", "--db", db])
+        run_nbgrader(["generate_assignment", "ExGen", "--db", db])
+        released = nbformat.read(join(course_dir, "release", "ExGen", "examen.ipynb"), 4)
+        assert len(released.cells) == 24                       # 3 of the header, 6 questions in two cells...
+        assert released.cells[1].source.startswith("NOM")
+        stubs = [c.source for c in released.cells if c.metadata.get("nbgrader", {}).get("solution")]
+        assert len(stubs) == 7 and all("ESCRIVIU EL CODI AQUÍ" in s for s in stubs)
+        assert "BEGIN HIDDEN" not in "\n".join(c.source for c in released.cells)

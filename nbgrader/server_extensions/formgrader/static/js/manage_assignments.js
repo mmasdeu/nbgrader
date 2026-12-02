@@ -347,6 +347,7 @@ var AssignmentUI = Backbone.View.extend({
             .addClass("modal-notebook-template form-control")
             .append($("<option/>").val("starter").text("Example (one cell of each kind)"))
             .append($("<option/>").val("exam").text("Exam: five problems with solutions and hidden tests (SageMath)"))
+            .append($("<option/>").val("exam_ca").text("Examen en català (sense capçalera: la posa source/header.ipynb)"))
             .append($("<option/>").val("blank").text("Empty notebook"))));
         tablebody.append(templaterow);
 

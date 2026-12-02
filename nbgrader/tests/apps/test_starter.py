@@ -15,7 +15,7 @@ from .base import BaseTestApp
 class TestStarterNotebooks(BaseTestApp):
 
     def test_templates(self):
-        assert set(TEMPLATES) == {"blank", "starter", "exam"}
+        assert set(TEMPLATES) == {"blank", "starter", "exam", "exam_ca"}
         assert blank_notebook().cells == []
 
     def test_starter_metadata_is_valid(self):
