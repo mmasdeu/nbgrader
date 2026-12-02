@@ -1,6 +1,8 @@
+import io
 import json
 import math
 import os
+import zipfile
 
 import nbformat
 
@@ -430,6 +432,125 @@ class CollectHandler(BaseApiHandler):
         self.write(json.dumps(self.api.collect(assignment_id)))
 
 
+class MoodleHandler(BaseApiHandler):
+    """Base of the handlers of the buttons that work with Moodle (see ``nbgrader.moodle``)."""
+
+    def check_moodle(self, assignment_id):
+        """Moodle must be enabled, and the assignment must be a name, not a path."""
+        if not self.settings['nbgrader_formgrader'].moodle:
+            raise web.HTTPError(404, reason="Moodle is not enabled (FormgradeExtension.moodle)")
+        if (not assignment_id or assignment_id != os.path.basename(assignment_id)
+                or assignment_id.startswith(".") or "\\" in assignment_id):
+            raise web.HTTPError(400, reason="Invalid assignment name")
+        return assignment_id
+
+    def send_file(self, path, name=None, content_type="application/octet-stream"):
+        """Send a file of the course as a download."""
+        if not os.path.isfile(path):
+            raise web.HTTPError(404, reason="File not found: {}".format(os.path.relpath(path, self.coursedir.root)))
+        name = name or os.path.basename(path)
+        self.set_header("Content-Type", content_type)
+        self.set_header("Content-Disposition", "attachment; filename*=UTF-8''{}".format(
+            web.escape.url_escape(name, plus=False)))
+        with open(path, "rb") as f:
+            self.write(f.read())
+
+
+class MoodleReleaseHandler(MoodleHandler):
+    """The generated assignment (``release/<assignment>``), to upload to Moodle: the notebook itself if it
+    is a single one, a zip file otherwise."""
+
+    @web.authenticated
+    @check_notebook_dir
+    def get(self, assignment_id):
+        self.check_moodle(assignment_id)
+        folder = self.coursedir.format_path(self.coursedir.release_directory, ".", assignment_id)
+        files = sorted(
+            f for f in os.listdir(folder) if not f.startswith(".") and os.path.isfile(os.path.join(folder, f))
+        ) if os.path.isdir(folder) else []
+        if not files:
+            raise web.HTTPError(404, reason="Generate the assignment first: there is nothing in the release folder")
+        if len(files) == 1:
+            self.send_file(os.path.join(folder, files[0]))
+            return
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
+            for root, _, names in os.walk(folder):
+                for name in sorted(names):
+                    if not name.startswith("."):
+                        full = os.path.join(root, name)
+                        z.write(full, os.path.relpath(full, folder))
+        self.set_header("Content-Type", "application/zip")
+        self.set_header("Content-Disposition", "attachment; filename*=UTF-8''{}.zip".format(
+            web.escape.url_escape(assignment_id, plus=False)))
+        self.write(buffer.getvalue())
+
+
+class MoodleImportHandler(MoodleHandler):
+    """Collect the submissions from the zip and the worksheet that were downloaded from Moodle and are sent
+    here (as ``zip`` and ``csv``), as ``nbgrader moodle_collect`` does for the files of ``imports/``."""
+
+    @web.authenticated
+    @check_xsrf
+    @check_notebook_dir
+    def post(self, assignment_id):
+        self.check_moodle(assignment_id)
+        files = self.request.files
+        try:
+            zip_body = files["zip"][0]["body"]
+            csv_body = files["csv"][0]["body"]
+        except (KeyError, IndexError):
+            raise web.HTTPError(400, reason="Send the zip of the submissions and the worksheet (CSV) of Moodle")
+        if not zipfile.is_zipfile(io.BytesIO(zip_body)):
+            raise web.HTTPError(400, reason="The first file is not a zip file")
+        try:
+            csv_body.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise web.HTTPError(400, reason="The worksheet is not a text file in UTF-8")
+        imports = os.path.join(self.coursedir.root, "imports")
+        os.makedirs(imports, exist_ok=True)
+        with open(os.path.join(imports, assignment_id + ".zip"), "wb") as f:
+            f.write(zip_body)
+        with open(os.path.join(imports, assignment_id + ".csv"), "wb") as f:
+            f.write(csv_body)
+        timestamps = self.get_argument("timestamps", "") or None
+        if timestamps not in (None, "none", "sheet"):
+            raise web.HTTPError(400, reason="timestamps must be 'none' or 'sheet'")
+        result = self.api.moodle_collect(
+            assignment_id, timestamps=timestamps, timezone=self.get_argument("timezone", "") or None)
+        self.write(json.dumps(result))
+
+
+class MoodleExportHandler(MoodleHandler):
+    """Write the grades and the feedback for Moodle, and tell what can be downloaded."""
+
+    @web.authenticated
+    @check_xsrf
+    @check_notebook_dir
+    def post(self, assignment_id):
+        self.check_moodle(assignment_id)
+        result = self.api.moodle_export(assignment_id)
+        exports = os.path.join(self.coursedir.root, "exports")
+        result["files"] = [
+            {"kind": kind, "name": name, "size": os.path.getsize(os.path.join(exports, name))}
+            for kind, name in (("grades", assignment_id + ".csv"), ("feedback", assignment_id + "_feedback.zip"))
+            if result.get("success") and os.path.isfile(os.path.join(exports, name))
+        ]
+        self.write(json.dumps(result))
+
+
+class MoodleDownloadHandler(MoodleHandler):
+    @web.authenticated
+    @check_notebook_dir
+    def get(self, assignment_id, kind):
+        self.check_moodle(assignment_id)
+        exports = os.path.join(self.coursedir.root, "exports")
+        if kind == "grades":
+            self.send_file(os.path.join(exports, assignment_id + ".csv"), content_type="text/csv; charset=utf-8")
+        else:
+            self.send_file(os.path.join(exports, assignment_id + "_feedback.zip"), content_type="application/zip")
+
+
 class AutogradeHandler(BaseApiHandler):
     @web.authenticated
     @check_xsrf
@@ -476,6 +597,10 @@ default_handlers = [
     (r"/formgrader/api/assignments", AssignmentCollectionHandler),
     (r"/formgrader/api/preview_student_version", PreviewStudentVersionHandler),
     (r"/formgrader/api/update_notebook_metadata", UpdateNotebookMetadataHandler),
+    (r"/formgrader/api/moodle/([^/]+)/release", MoodleReleaseHandler),
+    (r"/formgrader/api/moodle/([^/]+)/import", MoodleImportHandler),
+    (r"/formgrader/api/moodle/([^/]+)/export", MoodleExportHandler),
+    (r"/formgrader/api/moodle/([^/]+)/download/(grades|feedback)", MoodleDownloadHandler),
     (r"/formgrader/api/assignment/([^/]+)/notebook", AddNotebookHandler),
     (r"/formgrader/api/assignment/([^/]+)", AssignmentHandler),
     (r"/formgrader/api/assignment/([^/]+)/assign", AssignHandler),

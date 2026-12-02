@@ -1,0 +1,295 @@
+"""Collecting from Moodle's zip and worksheet, and giving the grades back (nbgrader.moodle), with the files
+that the Campus Virtual of the UAB gives (invented participants)."""
+import csv
+import io
+import os
+import zipfile
+
+import nbformat
+import pytest
+
+from datetime import datetime, timezone
+from os.path import join
+from nbformat.v4 import new_code_cell, new_notebook
+
+from tornado import web
+from traitlets.config import Config
+
+from ...api import Gradebook
+from ...apps import NbGraderAPI
+from ...coursedir import CourseDirectory
+from ...server_extensions.formgrader.apihandlers import MoodleHandler
+from ...moodle import (
+    LANGUAGES, MoodleSheet, SheetError, format_grade, parse_moodle_datetime, parse_submission_name)
+from .. import run_nbgrader
+from .base import BaseTestApp
+
+SOURCE = (
+    "def double(x):\n"
+    "    ### BEGIN SOLUTION\n"
+    "    return 2 * x\n"
+    "    ### END SOLUTION\n"
+    "\n"
+    "### AUTOGRADER TESTS\n"
+    "assert double(2) == 4\n"
+    "### BEGIN HIDDEN TESTS\n"
+    "assert double(-1) == -2\n"
+    "### END HIDDEN TESTS")
+
+HEADER_CA = [
+    "Identificador", "Nom complet", "Número ID", "Estat", "Qualificació", "Qualificació màxima",
+    "Es pot canviar la qualificació", "Darrera modificació (tramesa)", "Comentaris de retroacció"]
+SUBMITTED_CA = "S'ha tramès per ser qualificat"
+
+#: participant, name, id number, status, when (as Moodle shows it), what the student uploaded
+PEOPLE = [
+    ("1001", "Anna Puig", "1111111", SUBMITTED_CA, "dimarts, 1 de desembre de 2026, 20:15", "def double(x):\n    return 2 * x"),
+    ("1002", "Biel Roca", "2222222", SUBMITTED_CA, "dimecres, 2 de desembre de 2026, 10:30", "def double(x):\n    return 2 * x"),
+    ("1003", "Carla Vidal", "3333333", SUBMITTED_CA, "dimarts, 1 de desembre de 2026, 9:00", "def double(x):\n    return 4 if x == 2 else 0"),
+    ("1004", "Dani Soler", "4444444", "Sense trametre", "-", None),
+    ("1005", "Eva Mas", "5555555", SUBMITTED_CA, "dimarts, 1 de desembre de 2026, 11:00", None),   # submitted, but no file
+]
+
+
+def write_moodle_files(imports_dir, release, header=HEADER_CA, delimiter=","):
+    os.makedirs(imports_dir, exist_ok=True)
+    with open(join(imports_dir, "tasca.csv"), "w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.writer(f, delimiter=delimiter)
+        writer.writerow(header)
+        for participant, name, idnumber, status, when, _ in PEOPLE:
+            writer.writerow([f"Participant{participant}", name, idnumber, status, "", "10", "Sí", when, ""])
+    with zipfile.ZipFile(join(imports_dir, "tasca.zip"), "w") as z:
+        for participant, name, idnumber, status, when, code in PEOPLE:
+            if code is None:
+                continue
+            # a student edits the notebook that was released, and uploads it with any name
+            nb = nbformat.read(release, 4)
+            nb.cells[0].source = code
+            z.writestr(f"{name}_{participant}_assignsubmission_file_la meva resposta.ipynb", nbformat.writes(nb))
+
+
+@pytest.fixture
+def course(db, course_dir):
+    """A course with the assignment generated, as it would be before the submissions arrive."""
+    run_nbgrader(["db", "assignment", "add", "tasca", "--db", db, "--duedate", "2026-12-01 23:59:00 Europe/Madrid"])
+    with open("nbgrader_config.py", "a") as fh:
+        fh.write("c.LateSubmissionPlugin.penalty_method = 'percent_per_day'\n")
+        fh.write("c.LateSubmissionPlugin.penalty_percent = 10\n")
+    source = new_notebook(cells=[new_code_cell(SOURCE, metadata={"nbgrader": {
+        "schema_version": 3, "grade_id": "double", "solution": True, "grade": True, "locked": False, "points": 10}})])
+    source.metadata["kernelspec"] = {"name": "python3", "language": "python", "display_name": "Python 3"}
+    os.makedirs(join(course_dir, "source", "tasca"))
+    nbformat.write(source, join(course_dir, "source", "tasca", "p1.ipynb"))
+    run_nbgrader(["generate_assignment", "tasca", "--db", db])
+    write_moodle_files(join(course_dir, "imports"), join(course_dir, "release", "tasca", "p1.ipynb"))
+    return course_dir
+
+
+class TestMoodleWorkflow(BaseTestApp):
+
+    def test_collect_autograde_export(self, db, course):
+        # ---- collect
+        run_nbgrader(["moodle_collect", "tasca", "--db", db, "--timestamps=sheet"])
+        for niu in ("1111111", "2222222", "3333333"):
+            # the notebook is p1.ipynb, the only notebook of the assignment, whatever the student called it
+            assert os.path.isfile(join(course, "submitted", niu, "tasca", "p1.ipynb")), niu
+        assert not os.path.exists(join(course, "submitted", "4444444"))     # did not submit
+        assert not os.path.exists(join(course, "submitted", "5555555"))     # submitted, but the file is missing
+
+        # the times (Moodle shows them in the time zone of the instructor); nbgrader keeps them in UTC
+        with open(join(course, "submitted", "2222222", "tasca", "timestamp.txt")) as f:
+            assert datetime.fromisoformat(f.read().strip()) == datetime(2026, 12, 2, 9, 30)
+
+        # everybody of the worksheet is a student, with the name of Moodle
+        with Gradebook(db) as gb:
+            assert {s.id for s in gb.students} == {"1111111", "2222222", "3333333", "4444444", "5555555"}
+            assert gb.find_student("1111111").first_name == "Anna Puig"
+
+        # ---- autograde and feedback
+        run_nbgrader(["autograde", "tasca", "--db", db])
+        run_nbgrader(["generate_feedback", "tasca", "--db", db])
+
+        # ---- export: the grade is the score after the late penalty
+        run_nbgrader(["moodle_export", "tasca", "--db", db])
+        with open(join(course, "exports", "tasca.csv"), encoding="utf-8", newline="") as f:
+            rows = {r["Número ID"]: r for r in csv.DictReader(f)}
+        assert set(rows) == {"1111111", "2222222", "3333333"}               # those with a submission
+        assert rows["1111111"]["Qualificació"] == "10"                       # on time
+        assert rows["2222222"]["Qualificació"] == "9"                        # a day late: 10 % of 10
+        assert rows["3333333"]["Qualificació"] == "0"                        # fails the hidden test
+        assert rows["1111111"]["Qualificació màxima"] == "10"
+        assert rows["1111111"]["Nom complet"] == "Anna Puig"                 # the other columns are kept
+
+        # ---- the feedback, in the folders that Moodle wants
+        with zipfile.ZipFile(join(course, "exports", "tasca_feedback.zip")) as z:
+            names = sorted(z.namelist())
+        assert names == [
+            "Anna Puig_1001_assignsubmission_file_/p1.html",
+            "Biel Roca_1002_assignsubmission_file_/p1.html",
+            "Carla Vidal_1003_assignsubmission_file_/p1.html",
+        ]
+
+    def test_no_late_penalty_without_times(self, db, course):
+        """By default the times of the worksheet are not used: nothing is late."""
+        run_nbgrader(["moodle_collect", "tasca", "--db", db])
+        assert not os.path.exists(join(course, "submitted", "2222222", "tasca", "timestamp.txt"))
+        run_nbgrader(["autograde", "tasca", "--db", db])
+        run_nbgrader(["moodle_export", "tasca", "--db", db, "--MoodleExportPlugin.feedback=False"])
+        with open(join(course, "exports", "tasca.csv"), encoding="utf-8", newline="") as f:
+            assert {r["Número ID"]: r["Qualificació"] for r in csv.DictReader(f)}["2222222"] == "10"
+        assert not os.path.exists(join(course, "exports", "tasca_feedback.zip"))
+
+    def test_decimal_comma(self, db, course):
+        run_nbgrader(["moodle_collect", "tasca", "--db", db, "--timestamps=sheet"])
+        run_nbgrader(["autograde", "tasca", "--db", db])
+        run_nbgrader(["moodle_export", "tasca", "--db", db, "--decimal=,", "--MoodleExportPlugin.feedback=False"])
+        with open(join(course, "exports", "tasca.csv"), encoding="utf-8", newline="") as f:
+            grades = {r["Número ID"]: r["Qualificació"] for r in csv.DictReader(f)}
+        assert grades["2222222"] == "9"
+
+    def test_missing_files_are_explained(self, db, course):
+        os.remove(join(course, "imports", "tasca.zip"))
+        out = run_nbgrader(["moodle_collect", "tasca", "--db", db], retcode=1)
+        assert "imports/" in out and "tasca.zip" in out
+
+
+    def test_collecting_again(self, db, course, monkeypatch):
+        """Importing again, for example when a student has submitted again, replaces the earlier collection."""
+        run_nbgrader(["moodle_collect", "tasca", "--db", db])
+        run_nbgrader(["autograde", "tasca", "--db", db])
+        with Gradebook(db) as gb:
+            assert gb.find_submission("tasca", "3333333").score == 0
+
+        # Moodle now gives another submission of Carla's: the right one
+        people = [p[:5] + ("def double(x):\n    return 2 * x",) if p[1] == "Carla Vidal" else p for p in PEOPLE]
+        monkeypatch.setattr("nbgrader.tests.apps.test_moodle.PEOPLE", people)
+        write_moodle_files(join(course, "imports"), join(course, "release", "tasca", "p1.ipynb"))
+        run_nbgrader(["moodle_collect", "tasca", "--db", db])
+        assert sorted(os.listdir(join(course, "submitted"))) == ["1111111", "2222222", "3333333"]
+        run_nbgrader(["autograde", "tasca", "--db", db, "--force"])
+        with Gradebook(db) as gb:
+            assert gb.find_submission("tasca", "3333333").score == 10
+
+    def test_api(self, db, course):
+        """The formgrader uses the commands through the API."""
+        config = Config()
+        config.CourseDirectory.course_id = "abc101"
+        config.CourseDirectory.root = course
+        config.CourseDirectory.db_url = db
+        api = NbGraderAPI(CourseDirectory(config=config), config=config)
+
+        result = api.moodle_collect("tasca", timestamps="sheet", timezone="Europe/Madrid")
+        assert result["success"], result.get("error")
+        assert "3 submissions collected" in result["log"]
+        assert os.path.isfile(join(course, "submitted", "2222222", "tasca", "timestamp.txt"))
+
+        # the other time zone changes the times
+        api.moodle_collect("tasca", timestamps="sheet", timezone="UTC")
+        with open(join(course, "submitted", "2222222", "tasca", "timestamp.txt")) as f:
+            assert datetime.fromisoformat(f.read().strip()) == datetime(2026, 12, 2, 10, 30)
+
+        assert api.autograde("tasca", "1111111")["success"]
+        assert api.autograde("tasca", "3333333")["success"]
+        result = api.moodle_export("tasca")
+        assert result["success"], result.get("error")
+        with open(join(course, "exports", "tasca.csv"), encoding="utf-8", newline="") as f:
+            assert {r["Número ID"]: r["Qualificació"] for r in csv.DictReader(f)} == {"1111111": "10", "3333333": "0"}
+
+        # without the files, the error is explained and nothing is raised
+        os.remove(join(course, "imports", "tasca.zip"))
+        result = api.moodle_collect("tasca")
+        assert not result["success"] and "tasca.zip" in result.get("error", "") + result.get("log", "")
+
+
+class TestHandlerChecks:
+    """What the endpoints of the formgrader refuse (no server is needed)."""
+
+    class Fake:
+        def __init__(self, enabled):
+            self.settings = {"nbgrader_formgrader": type("Formgrader", (), {"moodle": enabled})()}
+
+    def test_not_enabled(self):
+        with pytest.raises(web.HTTPError) as e:
+            MoodleHandler.check_moodle(self.Fake(False), "tasca")
+        assert e.value.status_code == 404
+
+    @pytest.mark.parametrize("name", ["", "../x", "a/b", ".hidden", "..", "a\\b"])
+    def test_names_are_not_paths(self, name):
+        with pytest.raises(web.HTTPError) as e:
+            MoodleHandler.check_moodle(self.Fake(True), name)
+        assert e.value.status_code == 400
+
+    def test_a_name_is_fine(self):
+        assert MoodleHandler.check_moodle(self.Fake(True), "Tasca 1") == "Tasca 1"
+
+
+class TestSheet:
+
+    def _write(self, tmp_path, header, rows):
+        path = tmp_path / "w.csv"
+        with open(path, "w", encoding="utf-8-sig", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(header)
+            writer.writerows(rows)
+        return str(path)
+
+    @pytest.mark.parametrize("language", ["ca", "es", "en"])
+    def test_languages(self, tmp_path, language):
+        n = LANGUAGES[language]
+        header = [n["identifier"], n["fullname"], n["idnumber"], n["status"], n["grade"], n["max_grade"], n["modified"]]
+        path = self._write(tmp_path, header, [
+            ["Participant7", "Anna Puig", "1111111@uab.cat", n["submitted"] + " - 2 days late", "", "10", "x"],
+            ["Participant8", "Biel Roca", "2222222", "-", "", "10", "-"]])
+        sheet = MoodleSheet(path)
+        assert sheet.language == language
+        first, second = sheet.rows
+        assert (first.participant, first.student_id, first.submitted) == ("7", "1111111", True)
+        assert (second.student_id, second.submitted) == ("2222222", False)
+        assert sheet.by_participant()["8"].fullname == "Biel Roca"
+
+    def test_unknown_columns_are_explained(self, tmp_path):
+        path = self._write(tmp_path, ["Foo", "Bar"], [["1", "2"]])
+        with pytest.raises(SheetError) as e:
+            MoodleSheet(path)
+        assert "column_names" in str(e.value) and "'Foo'" in str(e.value)
+
+    def test_column_names_can_be_given(self, tmp_path):
+        header = ["Id", "Nom complet", "Matrícula", "Estat", "Qualificació", "Qualificació màxima"]
+        path = self._write(tmp_path, header, [["Participant1", "Anna", "1234567", "S'ha tramès", "", "10"]])
+        sheet = MoodleSheet(path, column_names={"identifier": "Id", "idnumber": "Matrícula"})
+        assert sheet.rows[0].student_id == "1234567" and sheet.rows[0].participant == "1"
+
+
+class TestNamesAndDates:
+
+    def test_submission_names(self):
+        assert parse_submission_name("/x/Anna Puig_1001_assignsubmission_file_a b.ipynb") == ("Anna Puig", "1001", "a b.ipynb")
+        # accents, apostrophes and underscores in the name
+        assert parse_submission_name("Núria d'Ors_Pla_22_assignsubmission_file_x.ipynb")[:2] == ("Núria d'Ors_Pla", "22")
+        # "download in folders"
+        assert parse_submission_name("/x/Anna Puig_1001_assignsubmission_file_/work.ipynb") == ("Anna Puig", "1001", "work.ipynb")
+        assert parse_submission_name("/x/readme.txt") is None
+
+    @pytest.mark.parametrize("text, expected", [
+        ("dimecres, 2 de desembre de 2026, 10:30", datetime(2026, 12, 2, 9, 30)),
+        ("dijous, 1 d'octubre de 2026, 9:05", datetime(2026, 10, 1, 7, 5)),        # summer time: UTC+2
+        ("lunes, 5 de diciembre de 2022, 10:30", datetime(2022, 12, 5, 9, 30)),
+        ("Monday, 5 December 2022, 10:30 AM", datetime(2022, 12, 5, 9, 30)),
+        ("Monday, 5 December 2022, 10:30 PM", datetime(2022, 12, 5, 21, 30)),
+        ("Friday, 12 August 2022, 12:05 AM", datetime(2022, 8, 11, 22, 5)),
+        ("05/12/2022 10:30", datetime(2022, 12, 5, 9, 30)),
+        ("2022-12-05 10:30:15", datetime(2022, 12, 5, 9, 30, 15)),
+    ])
+    def test_dates(self, text, expected):
+        assert parse_moodle_datetime(text, "Europe/Madrid") == expected.replace(tzinfo=timezone.utc)
+
+    @pytest.mark.parametrize("text", ["", "-", "ahir", "5 de foo de 2022, 10:30", None])
+    def test_unreadable_dates(self, text):
+        assert parse_moodle_datetime(text) is None
+
+    def test_other_time_zone(self):
+        assert parse_moodle_datetime("2022-12-05 10:30", "UTC") == datetime(2022, 12, 5, 10, 30, tzinfo=timezone.utc)
+
+    def test_grades(self):
+        assert format_grade(10.0) == "10" and format_grade(7.75) == "7.75" and format_grade(7.5, ",") == "7,5"
+        assert format_grade(1 / 3) == "0.33" and format_grade(0.0) == "0"

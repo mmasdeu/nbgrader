@@ -26,6 +26,15 @@ class FormgradeExtension(NbGrader):
         )
     ).tag(config=True)
 
+    moodle = Bool(
+        False,
+        help=(
+            "Whether the 'Manage Assignments' page has the buttons to work with Moodle (the Campus Virtual): "
+            "download the generated assignment, import the submissions from the zip and the worksheet of "
+            "Moodle, and export the grades and the feedback. See `nbgrader moodle_collect --help`."
+        )
+    ).tag(config=True)
+
     debug = Bool(
         True,
         help=dedent(

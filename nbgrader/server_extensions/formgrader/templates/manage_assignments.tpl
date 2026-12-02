@@ -5,6 +5,7 @@
 var url_prefix = "{{ url_prefix }}";
 var default_timezone = "{{ default_timezone }}";
 var default_timezone_name = "{{ default_timezone_name }}";
+var moodle_enabled = {{ "true" if moodle else "false" }};
 </script>
 
 <script src="{{ base_url }}/formgrader/static/js/duedate.js"></script>

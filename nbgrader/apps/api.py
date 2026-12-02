@@ -1,6 +1,7 @@
 import glob
 import re
 import sys
+import copy
 import os
 import logging
 import warnings
@@ -1158,6 +1159,54 @@ class NbGraderAPI(LoggingConfigurable):
                     parent=self)
                 app.update = update
                 return capture_log(app)
+
+    def moodle_collect(self, assignment_id, timestamps=None, timezone=None):
+        """Run ``nbgrader moodle_collect`` for a particular assignment: collect the submissions
+        from ``imports/<assignment>.zip`` and ``imports/<assignment>.csv``, downloaded from Moodle.
+
+        Arguments
+        ---------
+        assignment_id: string
+            The name of the assignment
+        timestamps: string
+            ``none`` (nothing is late) or ``sheet`` (the time of each submission is read from the
+            worksheet); the configuration if not given
+        timezone: string
+            The time zone of the person who downloaded the worksheet
+
+        Returns
+        -------
+        result: dict
+            A dictionary with the keys success (bool), error (string) and log (string), as for the
+            other methods.
+        """
+        # imported here to avoid a circular import
+        from ..moodle import MoodleCollectApp
+        config = copy.deepcopy(self.config)
+        if timestamps:
+            config.MoodleCollector.timestamp_source = timestamps
+        if timezone:
+            config.MoodleCollector.timezone = timezone
+        with temp_attrs(self.coursedir, assignment_id=assignment_id):
+            app = MoodleCollectApp(coursedir=self.coursedir, parent=self, config=config)
+            return capture_log(app)
+
+    def moodle_export(self, assignment_id):
+        """Run ``nbgrader moodle_export`` for a particular assignment: write ``exports/<assignment>.csv``
+        (the worksheet with the grades) and ``exports/<assignment>_feedback.zip``.
+
+        Returns
+        -------
+        result: dict
+            A dictionary with the keys success (bool), error (string) and log (string), as for the
+            other methods.
+        """
+        from ..moodle import MoodleExportApp
+        config = copy.deepcopy(self.config)
+        config.ExportPlugin.assignment = [assignment_id]
+        with temp_attrs(self.coursedir, assignment_id=assignment_id):
+            app = MoodleExportApp(coursedir=self.coursedir, parent=self, config=config)
+            return capture_log(app)
 
     def autograde(self, assignment_id, student_id, force=True, create=True):
         """Run ``nbgrader autograde`` for a particular assignment and student.

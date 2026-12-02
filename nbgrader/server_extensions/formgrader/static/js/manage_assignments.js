@@ -178,6 +178,148 @@ var AssignmentUI = Backbone.View.extend({
         this.$next_step.append(" ").append(button);
     },
 
+    // the buttons to work with Moodle (FormgradeExtension.moodle): download the generated assignment, import the
+    // submissions, export the grades
+    renderMoodle: function () {
+        if (typeof moodle_enabled === "undefined" || !moodle_enabled || !this.model.get("generated")) {
+            return;
+        }
+        var make = _.bind(function (label, title, method) {
+            return $("<a/>")
+                .addClass("btn btn-xs btn-default moodle-button")
+                .attr("href", "#")
+                .attr("title", title)
+                .text(label)
+                .click(_.bind(function (event) {
+                    event.preventDefault();
+                    this[method]();
+                }, this));
+        }, this);
+        var group = $("<div/>").addClass("moodle-buttons");
+        group.append(make("Moodle: download", "Download the student version, to upload it to Moodle", "moodleDownload"));
+        group.append(" ").append(make("Moodle: import", "Import the submissions from the zip and the worksheet downloaded from Moodle", "moodleImport"));
+        if (this.model.get("num_submissions") > 0) {
+            group.append(" ").append(make("Moodle: export", "Write the grades and the feedback, to upload them to Moodle", "moodleExport"));
+        }
+        this.$next_step.append(group);
+    },
+
+    moodleUrl: function (what) {
+        return base_url + "/formgrader/api/moodle/" + encodeURIComponent(this.model.get("name")) + "/" + what;
+    },
+
+    moodleDownload: function () {
+        window.location = this.moodleUrl("release");
+    },
+
+    // choose the zip and the worksheet that were downloaded from Moodle, and collect the submissions
+    moodleImport: function () {
+        var assignment = this.model.get("name");
+        var body = $("<div/>");
+        body.append($("<p/>").text(
+            "In the assignment of Moodle, download the submissions (\"Download all submissions\", with the option " +
+            "to download them in folders switched off) and the grading worksheet, and choose both here."));
+        var table = $("<table/>").addClass("table table-condensed");
+        var tablebody = $("<tbody/>");
+        table.append(tablebody);
+        body.append(table);
+        var row = function (label, control) {
+            return $("<tr/>")
+                .append($("<td/>").addClass("align-middle").text(label))
+                .append($("<td/>").append(control));
+        };
+        tablebody.append(row("Zip of the submissions", $("<input/>").addClass("moodle-zip form-control")
+            .attr("type", "file").attr("accept", ".zip")));
+        tablebody.append(row("Grading worksheet (CSV)", $("<input/>").addClass("moodle-csv form-control")
+            .attr("type", "file").attr("accept", ".csv")));
+        tablebody.append(row("Time of the submissions", $("<select/>").addClass("moodle-timestamps form-control")
+            .append($("<option/>").val("none").text("Not used: nothing is late"))
+            .append($("<option/>").val("sheet").text("From the worksheet (late penalties)"))));
+        tablebody.append(row("Time zone of the worksheet", $("<input/>").addClass("moodle-timezone form-control")
+            .attr("type", "text").val(default_timezone_name || "Europe/Madrid")));
+        var error = $("<p/>").addClass("moodle-error text-danger").hide();
+        body.append(error);
+
+        var footer = $("<div/>");
+        footer.append($("<button/>").addClass("btn btn-primary save").attr("type", "button").text("Import"));
+        footer.append($("<button/>").addClass("btn btn-danger").attr("type", "button")
+            .attr("data-dismiss", "modal").text("Cancel"));
+        var modal = createModal("moodle-import-modal", "Import the submissions of '" + assignment + "' from Moodle", body, footer);
+        var button = modal.find("button.save");
+        var url = this.moodleUrl("import");
+        var self = this;
+        button.click(function () {
+            var zip = modal.find("input.moodle-zip")[0].files[0];
+            var csv = modal.find("input.moodle-csv")[0].files[0];
+            if (!zip || !csv) {
+                error.text("Choose the zip and the worksheet.").show();
+                return;
+            }
+            var data = new FormData();
+            data.append("zip", zip);
+            data.append("csv", csv);
+            data.append("timestamps", modal.find("select.moodle-timestamps").val());
+            data.append("timezone", modal.find("input.moodle-timezone").val());
+            error.hide();
+            button.prop("disabled", true).text("Please wait...");
+            $.ajax({type: "POST", url: url, data: data, processData: false, contentType: false})
+                .done(function (response) {
+                    response = typeof response === "string" ? JSON.parse(response) : response;
+                    modal.one("hidden.bs.modal", function () {
+                        self.model.fetch();
+                        if (response["success"]) {
+                            createLogModal("success-modal", "Success",
+                                "Collected the submissions of '" + assignment + "' from Moodle. " +
+                                "The next step is to autograde them.", response["log"]);
+                        } else {
+                            createLogModal("error-modal", "Error",
+                                "The submissions of '" + assignment + "' could not be collected:",
+                                response["log"], response["error"]);
+                        }
+                    });
+                    modal.modal("hide");
+                })
+                .fail(function (xhr) {
+                    button.prop("disabled", false).text("Import");
+                    error.text(xhr.statusText || "The files could not be imported.").show();
+                });
+        });
+    },
+
+    // write the grades and the feedback for Moodle, and offer them for download
+    moodleExport: function () {
+        var assignment = this.model.get("name");
+        var self = this;
+        this.clear();
+        this.$name.text("Please wait...");
+        $.post(this.moodleUrl("export"))
+            .done(function (response) {
+                response = typeof response === "string" ? JSON.parse(response) : response;
+                self.render();
+                if (!response["success"]) {
+                    createLogModal("error-modal", "Error",
+                        "The grades of '" + assignment + "' could not be exported:",
+                        response["log"], response["error"]);
+                    return;
+                }
+                var modal = createLogModal("success-modal", "Success",
+                    "The grades and the feedback of '" + assignment + "' are ready. Upload the worksheet as " +
+                    "\"Upload grading worksheet\" and the zip as \"Upload multiple feedback files in a zip\":",
+                    response["log"]);
+                var list = $("<ul/>").addClass("moodle-downloads");
+                _.each(response["files"], function (file) {
+                    list.append($("<li/>").append($("<a/>")
+                        .attr("href", self.moodleUrl("download/" + file.kind))
+                        .text(file.name + " (" + Math.max(1, Math.round(file.size / 1024)) + " KB)")));
+                });
+                modal.find(".modal-body").prepend(list);
+            })
+            .fail(function () {
+                self.render();
+                createModal("error-modal", "Error", "The grades could not be exported.");
+            });
+    },
+
     // create a new notebook in the source folder of the assignment. This is a
     // dialog of our own: the formgrader runs in a sandboxed iframe of JupyterLab
     // where window.prompt and window.confirm are silently ignored.
@@ -307,6 +449,7 @@ var AssignmentUI = Backbone.View.extend({
     render: function () {
         this.clear();
         this.renderNextStep();
+        this.renderMoodle();
         this.addTooltips();
 
         // assignment name

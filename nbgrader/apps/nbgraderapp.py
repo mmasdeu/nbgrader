@@ -39,6 +39,7 @@ from . import (
     GenerateConfigApp,
     GenerateSolutionApp
 )
+from ..moodle import MoodleCollectApp, MoodleExportApp
 from traitlets.traitlets import MetaHasTraits
 from typing import List
 
@@ -197,6 +198,25 @@ class NbGraderApp(NbGrader):
                 Collect assignment submissions from files and/or archives (zip
                 files) manually downloaded from a LMS.
                 Intended for use by instructors only.
+                """
+            ).strip()
+        ),
+        moodle_collect=(
+            MoodleCollectApp,
+            dedent(
+                """
+                Collect assignment submissions from the zip file and the grading
+                worksheet downloaded from Moodle (the Campus Virtual of the UAB).
+                Intended for use by instructors only.
+                """
+            ).strip()
+        ),
+        moodle_export=(
+            MoodleExportApp,
+            dedent(
+                """
+                Write the grades and the feedback of an assignment, to upload
+                them to Moodle.
                 """
             ).strip()
         ),
