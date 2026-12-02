@@ -22,21 +22,28 @@ prompt, so on long notebooks you had to scroll two lists side by side.
   cell node (so it survives JupyterLab detaching cells that are out of view), coloured by
   data attributes (`data-nbgrader-type`, `-issue`) that the plugin sets on the cell node.
 - **Clicking the badge opens a popup** (`.nbgrader-BadgePopup`, appended to `document.body`
-  and positioned under the badge): the cell type and what it means for students, ID, points,
-  whether students can edit the cell, and the problems found by the item 11 checks. It
-  updates while open, and closes on Escape, a click elsewhere, a scroll, or a second click on
-  the badge. `describePopup` in `badge.ts` builds its content (pure, tested).
+  and positioned under the badge) in which the cell can be **edited without the sidebar**:
+  a type selector (code-only types disabled for markdown cells, plus "Not an nbgrader cell" to
+  remove the settings), the ID, the points (only for cells worth points), the explanation of
+  the type, whether students can edit the cell, and the problems found by the item 11 checks.
+  A change is applied when the field loses focus or on Enter, writes the cell metadata like
+  the sidebar does (so the sidebar, the badge and the checks follow), and keeps the sidebar's
+  rules: a cell that gets a type without an ID gets a readable suggested ID, and invalid points
+  keep the previous points (the field flashes red). The popup updates while open (without
+  overwriting the field being typed in) and closes on Escape, a click elsewhere, a scroll, or
+  a second click on the badge. The rules of the form are in `edit.ts` (`applyEdit`, pure,
+  tested); `describePopup` in `badge.ts` builds the texts.
 
 ## Deviation from the plan
 
-The plan opened a popup with the type/ID/points *controls*, refactored into a shared
-`CellControls` class. The popup is **read-only**: it explains the cell and lists its problems,
-and the sidebar stays the place to edit (its active cell is highlighted). Editing in the popup
-would need that refactoring of the existing controls.
+The plan refactored the sidebar controls into a shared `CellControls` class used by the popup.
+I did not touch the existing controls: the popup has its own small form, and both write the
+same metadata through `CellModel`, so they stay in sync but the validation rules exist twice
+(`applyEdit` follows the sidebar's `_getOnInputChanged`).
 
 ## Tests
 
-`create_assignment_badge.spec.ts`: 5 specs for the badge text and 3 for the popup content (run, pass). `tsc --noEmit` is
+`create_assignment_badge.spec.ts`: 5 specs for the badge text 3 for the popup content, and `create_assignment_edit.spec.ts` 7 for the edit rules (run, pass). `tsc --noEmit` is
 clean. **Not tried in JupyterLab**: that the button renders above the cell (it assumes `.jp-Cell`
-lays out its children in a column), the click, the popup position and closing, the colours in
+lays out its children in a column), the click, the form and its effect on the cell and sidebar, the popup position and closing, the colours in
 light/dark themes, and the update on edits.

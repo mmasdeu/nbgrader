@@ -269,19 +269,31 @@
   color: var(--jp-ui-font-color2);
 }
 
-.nbgrader-BadgePopup dl {
+.nbgrader-BadgePopup-form {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 2px 12px;
+  align-items: center;
+  gap: 4px 12px;
   margin: 6px 0 0;
 }
 
-.nbgrader-BadgePopup dt {
+.nbgrader-BadgePopup-label {
   color: var(--jp-ui-font-color2);
 }
 
-.nbgrader-BadgePopup dd {
-  margin: 0;
+.nbgrader-BadgePopup select,
+.nbgrader-BadgePopup input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  color: var(--jp-ui-font-color0);
+  background: var(--jp-input-background);
+  border: var(--jp-border-width) solid var(--jp-border-color1);
+  font-size: var(--jp-ui-font-size1);
+}
+
+.nbgrader-BadgePopup input.nbgrader-mod-invalid {
+  outline: 2px solid var(--jp-error-color1);
 }
 
 .nbgrader-BadgePopup-issues {
