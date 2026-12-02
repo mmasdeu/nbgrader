@@ -1,31 +1,55 @@
 import { ICellModel } from '@jupyterlab/cells';
 import { NotebookPanel } from '@jupyterlab/notebook';
 import { IDisposable } from '@lumino/disposable';
+import { Widget } from '@lumino/widgets';
 
-import { LETTERS, parseChoice, parseOptions, readAnswer, studentSource } from './choice';
+import { CellModel } from './create_assignment_model';
+import {
+  findChoiceTests,
+  IChoiceTests,
+  LETTERS,
+  parseChoice,
+  parseQuestion,
+  parseTests,
+  readAnswer,
+  studentSource
+} from './choice';
 
 const BOX_CLASS = 'nbgrader-ChoiceBox';
 const REFRESH_DELAY = 100;
 
+/** What the instructor changes in a question by clicking in its box. */
+export interface IChoiceChange {
+  /** The index of the correct option. */
+  correct?: number;
+  /** The text of the question (Markdown). */
+  question?: string;
+}
+
+function points(value: number): string {
+  return `${Math.round(value * 100) / 100}`;
+}
+
 /**
- * Shows the answer cell of a multiple choice question as a list of options
- * that can be clicked, instead of its code, in the notebook of the instructor
- * and in the notebook of the students.
+ * Shows the answer cell of a multiple choice question as a box with the
+ * question (rendered Markdown) and the options, which can be clicked, instead
+ * of its code, in the notebook of the instructor and in the notebook of the
+ * students.
  *
  * The cell stays ordinary code: clicking an option writes it in the cell
- * (`answer = "B"` for a student, the solution and the hidden test for the
- * instructor), and the box is only drawn over the editor, so nothing changes
- * for grading, and without this extension the cell is still editable code.
- * A button under the box shows the code.
+ * (`answer = "B"` for a student; the correct option, in the solution region
+ * and the hidden test, for the instructor), and the box is only drawn over the
+ * editor, so nothing changes for grading, and without this extension the cell
+ * is still editable code. A button under the box shows the code. The
+ * instructor can also edit the question, as Markdown, in the box.
  */
 export class ChoiceBoxes implements IDisposable {
   /**
-   * @param setCorrect Called when the instructor clicks an option: makes it the
-   * correct one (in the answer cell and in its tests cell).
+   * @param change Called when the instructor changes the question in the box.
    */
-  constructor(panel: NotebookPanel, setCorrect: (cell: ICellModel, index: number) => void) {
+  constructor(panel: NotebookPanel, change: (cell: ICellModel, change: IChoiceChange) => void) {
     this._panel = panel;
-    this._setCorrect = setCorrect;
+    this._change = change;
     panel.context.ready.then(() => {
       if (this._disposed || panel.isDisposed || !panel.model) {
         return;
@@ -50,6 +74,7 @@ export class ChoiceBoxes implements IDisposable {
     }
     this._panel.model?.contentChanged.disconnect(this.schedule, this);
     this._panel.content?.activeCellChanged.disconnect(this.schedule, this);
+    this._panel.node?.querySelectorAll(`.${BOX_CLASS}`).forEach(box => this._disposeRenderers(box as HTMLElement));
   }
 
   schedule(): void {
@@ -67,13 +92,14 @@ export class ChoiceBoxes implements IDisposable {
     if (this._disposed || panel.isDisposed || !panel.model) {
       return;
     }
+    const cells = Array.from(panel.model.cells);
+    const sources = cells.map(cell => ({ cellType: cell.type as string, source: cell.sharedModel.getSource() }));
     let retry = false;
-    panel.content.widgets.forEach(widget => {
+    panel.content.widgets.forEach((widget, index) => {
       const node = widget.node;
       const model = widget.model;
-      const source = model.type === 'code' ? model.sharedModel.getSource() : '';
-      const options = parseOptions(source);
-      if (options === null) {
+      const parsed = model.type === 'code' ? parseQuestion(sources[index]?.source ?? '') : null;
+      if (parsed === null) {
         this._remove(node);
         return;
       }
@@ -83,7 +109,10 @@ export class ChoiceBoxes implements IDisposable {
         retry = true;
         return;
       }
-      this._render(node, area, model, options, source);
+      const testsIndex = findChoiceTests(sources, index);
+      const tests = testsIndex === null ? null : parseTests(sources[testsIndex].source);
+      const worth = testsIndex === null ? null : CellModel.getNbgraderData(cells[testsIndex])?.getPoints() ?? null;
+      this._render(node, area, model, sources[index].source, tests, worth);
     });
     if (retry && this._retries++ < 20) {
       this.schedule();
@@ -93,25 +122,51 @@ export class ChoiceBoxes implements IDisposable {
   }
 
   private _remove(node: HTMLElement): void {
-    node.querySelector(`:scope .${BOX_CLASS}`)?.remove();
+    const box = node.querySelector(`:scope .${BOX_CLASS}`) as HTMLElement | null;
+    if (box) {
+      this._disposeRenderers(box);
+      box.remove();
+    }
     delete node.dataset.nbgraderChoice;
     delete node.dataset.nbgraderChoiceCode;
+  }
+
+  private _disposeRenderers(box: HTMLElement): void {
+    this._renderers.get(box)?.forEach(widget => widget.dispose());
+    this._renderers.delete(box);
+  }
+
+  /** Render Markdown with the renderer of the notebook (maths included). */
+  private async _markdown(box: HTMLElement, host: HTMLElement, text: string): Promise<void> {
+    const rendermime = this._panel.content.rendermime;
+    const renderer = rendermime.createRenderer('text/markdown');
+    this._renderers.set(box, [...(this._renderers.get(box) ?? []), renderer]);
+    Widget.attach(renderer, host);
+    try {
+      await renderer.renderModel(rendermime.createModel({ data: { 'text/markdown': text } }));
+    } catch (reason) {
+      host.textContent = text;
+    }
   }
 
   private _render(
     node: HTMLElement,
     area: HTMLElement,
     model: ICellModel,
-    options: string[],
-    source: string
+    source: string,
+    tests: IChoiceTests | null,
+    worth: number | null
   ): void {
+    const question = parseQuestion(source)!;
+    const options = question.options;
     // the instructor's cell has the solution region, the student's has not
     const instructor = parseChoice(source);
     const chosen = instructor ? instructor.correct : readAnswer(source);
     const showCode = node.dataset.nbgraderChoiceCode === '1';
-    const signature = JSON.stringify([options, chosen, instructor !== null, showCode]);
 
     let box = area.querySelector(`:scope > .${BOX_CLASS}`) as HTMLElement | null;
+    const editing = box?.dataset.editing === '1';
+    const signature = JSON.stringify([question, chosen, instructor !== null, showCode, tests, worth, editing]);
     if (box !== null && box.dataset.signature === signature) {
       return;
     }
@@ -119,10 +174,11 @@ export class ChoiceBoxes implements IDisposable {
       box = document.createElement('div');
       box.className = BOX_CLASS;
       // Lumino's keyboard shortcuts of the notebook (d d, a, b, ...) must not
-      // fire while the focus is on an option; arrows and tab keep working
+      // fire while the focus is in the box; arrows, tab and typing keep working
       box.addEventListener('keydown', event => event.stopPropagation());
       area.appendChild(box);
     }
+    this._disposeRenderers(box);
     box.dataset.signature = signature;
     box.dataset.mode = instructor ? 'instructor' : 'student';
     box.textContent = '';
@@ -133,11 +189,64 @@ export class ChoiceBoxes implements IDisposable {
       delete node.dataset.nbgraderChoiceCode;
     }
 
+    // the question
+    const questionHost = document.createElement('div');
+    questionHost.className = `${BOX_CLASS}-question jp-RenderedHTMLCommon`;
+    if (editing) {
+      const textarea = document.createElement('textarea');
+      textarea.className = `${BOX_CLASS}-question-editor`;
+      textarea.value = question.question;
+      textarea.rows = Math.max(3, question.question.split('\n').length + 1);
+      textarea.placeholder = 'The question, in Markdown (maths with $...$)';
+      const done = document.createElement('button');
+      done.type = 'button';
+      done.className = `${BOX_CLASS}-button`;
+      done.textContent = 'Done';
+      const finish = () => {
+        box!.dataset.editing = '0';
+        if (textarea.value !== question.question) {
+          this._change(model, { question: textarea.value });
+        }
+        this.schedule();
+      };
+      done.addEventListener('click', event => {
+        event.stopPropagation();
+        finish();
+      });
+      textarea.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+          finish();
+        }
+      });
+      questionHost.append(textarea, done);
+      box.appendChild(questionHost);
+      window.setTimeout(() => textarea.focus(), 0);
+    } else {
+      if (question.question.trim() !== '') {
+        box.appendChild(questionHost);
+        this._markdown(box, questionHost, question.question);
+      } else if (instructor) {
+        questionHost.classList.add(`${BOX_CLASS}-empty`);
+        questionHost.textContent = 'No question text yet.';
+        box.appendChild(questionHost);
+      }
+      if (instructor) {
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = `${BOX_CLASS}-button`;
+        edit.textContent = question.question.trim() === '' ? 'Write the question' : 'Edit the question';
+        edit.addEventListener('click', event => {
+          event.stopPropagation();
+          box!.dataset.editing = '1';
+          this.schedule();
+        });
+        box.appendChild(edit);
+      }
+    }
+
     const title = document.createElement('div');
     title.className = `${BOX_CLASS}-title`;
-    title.textContent = instructor
-      ? 'Multiple choice question: click the correct option'
-      : 'Choose one option';
+    title.textContent = instructor ? 'Click the correct option' : 'Choose one option';
     box.appendChild(title);
 
     const group = document.createElement('div');
@@ -159,9 +268,9 @@ export class ChoiceBoxes implements IDisposable {
           return;
         }
         if (instructor) {
-          this._setCorrect(model, i);
+          this._change(model, { correct: i });
         } else {
-          model.sharedModel.setSource(studentSource(options, i));
+          model.sharedModel.setSource(studentSource(options, i, question.question));
         }
       });
       const letter = document.createElement('span');
@@ -174,7 +283,12 @@ export class ChoiceBoxes implements IDisposable {
       if (instructor && chosen === i) {
         const mark = document.createElement('span');
         mark.className = `${BOX_CLASS}-correct`;
-        mark.textContent = '✓ correct';
+        mark.textContent = worth === null ? '✓ correct' : `✓ correct: +${points(worth)}`;
+        label.appendChild(mark);
+      } else if (instructor && tests !== null && worth !== null && tests.penalty > 0) {
+        const mark = document.createElement('span');
+        mark.className = `${BOX_CLASS}-wrong`;
+        mark.textContent = `−${points(worth * tests.penalty)}`;
         label.appendChild(mark);
       }
       group.appendChild(label);
@@ -198,7 +312,8 @@ export class ChoiceBoxes implements IDisposable {
   }
 
   private _panel: NotebookPanel;
-  private _setCorrect: (cell: ICellModel, index: number) => void;
+  private _change: (cell: ICellModel, change: IChoiceChange) => void;
+  private _renderers = new WeakMap<HTMLElement, Widget[]>();
   private _timer: number | null = null;
   private _retries = 0;
   private _disposed = false;

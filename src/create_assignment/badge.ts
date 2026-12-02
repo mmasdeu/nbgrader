@@ -1,7 +1,7 @@
 import { CellType, NbgraderMetadata } from './create_assignment_model';
 import * as nbformat from '@jupyterlab/nbformat';
 
-import { IChoice, parseChoice } from './choice';
+import { defaultPenalty, IChoice, IChoiceTests, parseChoice } from './choice';
 
 export const TYPE_LABELS: { [type: string]: string } = {
   manual: 'Manually graded answer',
@@ -45,7 +45,8 @@ export const POPUP_LABELS: { [type: string]: string } = {
 
 export const TYPE_HELP_CHOICE =
   'The students choose one option by setting `answer` to its letter in the answer cell; ' +
-  'a tests cell after it, worth the points, checks it. Choosing this type replaces the content of the cell.';
+  'a tests cell after it, worth the points, checks it (a wrong answer can cost part of the points). ' +
+  'The question is written in Markdown in the cell. Choosing this type replaces the content of the cell.';
 
 /**
  * What a cell's badge shows.
@@ -151,6 +152,8 @@ export interface IBadgePopup {
   issues: string[];
   /** The question, for a multiple choice question. */
   choice?: IChoice;
+  /** The fraction of the points that a wrong answer costs, for a multiple choice question. */
+  penalty?: number;
 }
 
 /**
@@ -159,14 +162,14 @@ export interface IBadgePopup {
  * ordinary cells, no ID or points), so that the popup can make it one.
  *
  * @param source The text of the cell, to recognise a multiple choice question.
- * @param choicePoints The points of the tests cell of a multiple choice question.
+ * @param choiceTests The tests cell of a multiple choice question: its points and checks.
  */
 export function describePopup(
   data: NbgraderMetadata | null,
   cellType: nbformat.CellType,
   issues: string[] = [],
   source?: string,
-  choicePoints?: number
+  choiceTests?: { points: number; tests: IChoiceTests | null }
 ): IBadgePopup {
   const type = data === null ? '' : data.getType(cellType);
   if (data === null || type === '') {
@@ -180,6 +183,7 @@ export function describePopup(
   }
   const choice = type === 'solution' && source !== undefined ? parseChoice(source) : null;
   if (choice !== null) {
+    const penalty = choiceTests?.tests?.penalty ?? defaultPenalty(choice.options.length);
     return {
       type: 'choice',
       title: POPUP_LABELS.choice,
@@ -187,11 +191,12 @@ export function describePopup(
       rows: [
         { label: 'Type', value: POPUP_LABELS.choice },
         { label: 'ID', value: data.getGradeId() || '(none)' },
-        { label: 'Points', value: `${choicePoints ?? 1}` },
+        { label: 'Points', value: `${choiceTests?.points ?? 1}` },
         { label: 'Students', value: 'can edit this cell' }
       ],
       issues,
-      choice
+      choice,
+      penalty
     };
   }
   const rows = [{ label: 'Type', value: TYPE_LABELS[type] }];

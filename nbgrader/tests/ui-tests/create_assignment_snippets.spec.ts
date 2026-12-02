@@ -4,6 +4,7 @@ import {
   commentPrefix,
   questionTemplate,
   wrapHiddenTests,
+  wrapMarkdownRegion,
   wrapRegion,
   wrapSolution
 } from '../../../src/create_assignment/snippets';
@@ -68,5 +69,33 @@ test.describe('snippets', () => {
     expect(cells.map(c => c.nbgraderType)).toEqual([undefined, 'solution', 'tests']);
     expect(cells[0].source).toContain('Question 2');
     expect(cells[1].source).toContain('BEGIN SOLUTION');
+  });
+
+  test('Markdown cells get delimiters that are not shown when rendered', () => {
+    expect(wrapSolution('Why?\nBecause.', 1, 1, null, true)).toBe(
+      'Why?\n<!-- BEGIN SOLUTION -->\nBecause.\n<!-- END SOLUTION -->'
+    );
+    expect(wrapMarkdownRegion('a', null, null, 'BEGIN SOLUTION', 'END SOLUTION')).toBe(
+      '<!-- BEGIN SOLUTION -->\na\n<!-- END SOLUTION -->'
+    );
+    // the lint checks and nbgrader look for the words only
+    const lint = lintNotebook([
+      {
+        cellType: 'markdown',
+        source: wrapSolution('Why?\nBecause.', 1, 1, null, true),
+        nbgrader: { schema_version: 3, grade_id: 'a', grade: true, solution: true, locked: false, points: 1 }
+      } as any
+    ]);
+    expect(lint.filter(issue => issue.severity === 'error')).toEqual([]);
+  });
+
+  test('a written question is a single cell: the question and the answer region', () => {
+    const cells = questionTemplate('written', 3);
+    expect(cells).toHaveLength(1);
+    expect(cells[0].cellType).toBe('markdown');
+    expect(cells[0].nbgraderType).toBe('manual');
+    expect(cells[0].source).toContain('### Question 3');
+    expect(cells[0].source).toContain('<!-- BEGIN SOLUTION -->');
+    expect(cells[0].source).toContain('<!-- END SOLUTION -->');
   });
 });

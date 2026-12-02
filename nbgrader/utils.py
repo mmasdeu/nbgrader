@@ -108,8 +108,10 @@ def has_failed(cell: NotebookNode, fail_on_stderr: bool = True) -> bool:
 
 
 #: MIME type that a test cell can output to give an explicit score, as
-#: ``{"score": 1.5}`` (or just a number). This does not depend on how the
-#: kernel displays numbers.
+#: ``{"score": 1.5}`` (or just a number), or as a fraction of the points of the cell,
+#: ``{"fraction": 0.5}``. A score from this MIME type may be negative (down to minus
+#: the points of the cell), e.g. as a penalty for a wrong answer. This does not
+#: depend on how the kernel displays numbers.
 SCORE_MIME_TYPE = "application/vnd.nbgrader.score+json"
 
 _NUMPY_SCALAR = re.compile(r"np\.\w+\((.*)\)")
@@ -127,6 +129,11 @@ def _read_score(data: dict, max_points: float) -> Optional[float]:
             except ValueError:
                 return None
         if isinstance(value, dict):
+            if "fraction" in value and "score" not in value:
+                fraction = value["fraction"]
+                if isinstance(fraction, bool) or not isinstance(fraction, (int, float)):
+                    return None
+                return float(fraction) * max_points
             value = value.get("score", None)
         if isinstance(value, bool) or not isinstance(value, (int, float, str)):
             return None
@@ -171,18 +178,30 @@ def get_partial_grade(output, max_points, log=None, unparseable="full"):
     """
     Calculates partial grade for a cell, based on the contents of the output
     (see :data:`SCORE_MIME_TYPE`, or output["data"]["text/plain"]). Returns a
-    value between 0 and max_points.
+    value between 0 and max_points, or, for a score given with the score MIME type,
+    between -max_points and max_points (a negative score is a penalty).
 
     ``True`` gives full credit and ``False`` none (also as NumPy booleans). A value above max_points is
-    capped to max_points (with a warning).
+    capped to max_points (with a warning), and so is a negative one below -max_points.
 
     If the output cannot be read as a score (not a number, negative, NaN, ...),
     the result depends on ``unparseable``: "full" gives max_points, "zero" gives 0
     and "manual" returns None, which asks for a manual grade.
     """
     score = _read_score(output["data"], max_points)
+    # only an explicit score may be a penalty: a negative number that a cell happens
+    # to display is more likely a mistake
+    explicit = SCORE_MIME_TYPE in output["data"]
+    lowest = -max_points if explicit else 0.0
 
-    if score is not None and not math.isnan(score) and score >= 0.0:
+    if explicit and score is not None and not math.isnan(score) and score < lowest:
+        if log:
+            log.warning(
+                "Cell output is %s, which is less than minus the %s points of the cell. "
+                "Giving the minimum.", score, max_points)
+        return lowest
+
+    if score is not None and not math.isnan(score) and score >= lowest:
         if score > max_points:
             if log:
                 log.warning(
@@ -194,7 +213,8 @@ def get_partial_grade(output, max_points, log=None, unparseable="full"):
     if log:
         log.warning(
             "Cell output %s cannot be used as a score: for autograder tests, expecting the "
-            "output to be a single number between 0.0 and max_points (or True/False). "
+            "output to be a single number between 0.0 and max_points (or True/False; "
+            "an explicit score may go down to -max_points). "
             "Handled as configured by `unparseable_output` (currently '%s'; the default "
             "'full' will change to 'manual' in a future release).",
             output["data"].get("text/plain"), unparseable)

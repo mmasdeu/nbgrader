@@ -325,3 +325,52 @@
   color: var(--jp-ui-font-color2);
   text-decoration: underline;
 }
+
+/* the question of a multiple choice question, and its editing */
+.nbgrader-ChoiceBox-question {
+  margin-bottom: 8px;
+  font-size: var(--jp-content-font-size1);
+}
+
+.nbgrader-ChoiceBox-question > .jp-RenderedMarkdown {
+  padding: 0;
+}
+
+.nbgrader-ChoiceBox-empty {
+  color: var(--jp-ui-font-color2);
+  font-style: italic;
+}
+
+.nbgrader-ChoiceBox-question-editor {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  font-family: var(--jp-code-font-family);
+  font-size: var(--jp-code-font-size);
+  color: var(--jp-ui-font-color0);
+  background: var(--jp-input-background);
+  border: var(--jp-border-width) solid var(--jp-border-color1);
+}
+
+.nbgrader-ChoiceBox-button {
+  margin: 0 0 8px;
+  padding: 2px 10px;
+  border: var(--jp-border-width) solid var(--jp-border-color1);
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: var(--jp-ui-font-size0);
+  color: var(--jp-ui-font-color1);
+  background: var(--jp-layout-color2);
+}
+
+.nbgrader-ChoiceBox-button:hover {
+  background: var(--jp-layout-color3);
+}
+
+.nbgrader-ChoiceBox-wrong {
+  flex: 0 0 auto;
+  color: var(--jp-error-color1);
+  font-weight: bold;
+}

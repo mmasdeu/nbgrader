@@ -591,3 +591,32 @@ def test_determine_grade_solution_cell_with_whitespace_changes():
     assert utils.determine_grade(cell, stub_source=stub) == (0, 3)
     cell.source = "my answer"
     assert utils.determine_grade(cell, stub_source=stub) == (None, 3)
+
+
+def test_get_partial_grade_negative_scores():
+    """An explicit score (score MIME type) can be a penalty, down to minus the points."""
+    mime = utils.SCORE_MIME_TYPE
+    assert utils.get_partial_grade({"data": {mime: {"score": -0.5}}}, 2.0) == -0.5
+    assert utils.get_partial_grade({"data": {mime: -2}}, 2.0) == -2.0
+    # below minus the points: capped
+    assert utils.get_partial_grade({"data": {mime: {"score": -5}}}, 2.0) == -2.0
+    # a negative number that is only displayed is still a mistake
+    assert utils.get_partial_grade({"data": {"text/plain": "-1"}}, 2.0, unparseable="manual") is None
+    assert utils.get_partial_grade({"data": {"text/plain": "-1"}}, 2.0, unparseable="zero") == 0.0
+
+
+def test_get_partial_grade_fraction():
+    """A score can be a fraction of the points of the cell."""
+    mime = utils.SCORE_MIME_TYPE
+    assert utils.get_partial_grade({"data": {mime: {"fraction": 0.5}}}, 4.0) == 2.0
+    assert utils.get_partial_grade({"data": {mime: {"fraction": -0.25}}}, 4.0) == -1.0
+    assert utils.get_partial_grade({"data": {mime: {"fraction": 3}}}, 4.0) == 4.0
+    assert utils.get_partial_grade({"data": {mime: {"fraction": -3}}}, 4.0) == -4.0
+    assert utils.get_partial_grade({"data": {mime: {"fraction": "x"}}}, 4.0, unparseable="manual") is None
+
+
+def test_determine_grade_penalty():
+    cell = create_grade_cell('test', "code", "foo", 3)
+    cell.outputs = [new_output(output_type="display_data",
+                               data={utils.SCORE_MIME_TYPE: {"fraction": -0.5}})]
+    assert utils.determine_grade(cell) == (-1.5, 3)

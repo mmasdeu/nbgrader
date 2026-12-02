@@ -216,7 +216,21 @@ with the MIME type ``application/vnd.nbgrader.score+json``, with the data
    from IPython.display import display
    display({"application/vnd.nbgrader.score+json": {"score": 1.5}, "text/plain": "1.5"}, raw=True)
 
-A value that is not a number (or is negative) is handled as set by the
+The score can also be a fraction of the points of the cell, ``{"fraction": 0.5}``, and a
+score given with this MIME type may be **negative**, down to minus the points of the cell
+(a lower value is capped). That is how a wrong answer can cost points, as in the "Multiple
+choice question" type of the Create assignment tool, where a wrong answer costs a fraction
+(by default ``1 / (number of options - 1)``) of the points:
+
+.. code:: python
+
+   if answer != "C":
+       display({"application/vnd.nbgrader.score+json": {"fraction": -0.5}}, raw=True)
+
+Note that nbgrader does not stop the total of an assignment from being negative. A number that
+a cell merely displays, as the value of its last expression, cannot be negative.
+
+A value that is not a number (or is negative, when it is not given with the MIME type) is handled as set by the
 ``SaveAutoGrades.unparseable_output`` option (and ``Validator.unparseable_output``):
 ``'full'`` (the default for now) gives full credit, ``'zero'`` none, and ``'manual'``
 leaves the cell to be graded by hand.

@@ -21,17 +21,19 @@ import {
   choiceTestSource,
   cleanOptions,
   DEFAULT_OPTIONS,
+  defaultPenalty,
   findChoiceTests,
   LETTERS,
   MIN_OPTIONS,
-  parseChoice
+  parseChoice,
+  parseTests
 } from './choice';
 import { CellModel, CellType } from './create_assignment_model';
 import { applyEdit, CODE_ONLY_TYPES } from './edit';
 import { suggestId } from './ids';
 import { IIssue } from './lint';
 import { idCells, lintModel } from './lint_model';
-import { ChoiceBoxes } from './choice_ui';
+import { ChoiceBoxes, IChoiceChange } from './choice_ui';
 import { NotebookGuard } from './notebook_guard';
 import { PREVIEW_COMMAND } from './preview';
 
@@ -109,7 +111,7 @@ export class CellBadges implements IDisposable {
     });
     this._studentView.setText('Student view', 'Show the notebook as students will receive it (solutions removed, hidden tests removed)');
     panel.toolbar.insertAfter('nbgrader-summary', 'nbgrader-student-view', this._studentView);
-    this._choiceBoxes = new ChoiceBoxes(panel, (cell, index) => this._setCorrect(cell, index));
+    this._choiceBoxes = new ChoiceBoxes(panel, (cell, change) => this._changeChoice(cell, change));
     panel.context.ready.then(() => {
       if (this.isDisposed) {
         return;
@@ -234,7 +236,12 @@ export class CellBadges implements IDisposable {
           widget.model.type,
           cellIssues.map(issue => issue.message),
           source,
-          testsIndex === null ? undefined : CellModel.getNbgraderData(cells[testsIndex])?.getPoints()
+          testsIndex === null
+            ? undefined
+            : {
+                points: CellModel.getNbgraderData(cells[testsIndex])?.getPoints() ?? 1,
+                tests: parseTests(sources[testsIndex].source)
+              }
         )
       );
       if (cellIssues.some(issue => issue.severity === 'error')) {
@@ -479,6 +486,12 @@ export class CellBadges implements IDisposable {
     options.rows = 4;
     options.placeholder = 'One option per line';
     const correct = document.createElement('select');
+    const penalty = document.createElement('input');
+    penalty.type = 'number';
+    penalty.min = '0';
+    penalty.max = '1';
+    penalty.step = 'any';
+    penalty.placeholder = '1 / (options - 1)';
     const students = document.createElement('div');
 
     const form = document.createElement('div');
@@ -488,6 +501,7 @@ export class CellBadges implements IDisposable {
       ...field('Students answer', mode, 'mode'),
       ...field('Options', options, 'options'),
       ...field('Correct option', correct, 'correct'),
+      ...field('Wrong answer costs', penalty, 'penalty'),
       ...field('ID', id, 'id'),
       ...field('Points', points, 'points'),
       ...field('Students', students, 'students')
@@ -502,11 +516,21 @@ export class CellBadges implements IDisposable {
         return;
       }
       if (type.value === 'choice') {
-        const flash = this._commitChoice(cell, id.value, points.value, options.value, correct.value);
-        if (flash) {
-          options.classList.add('nbgrader-mod-invalid');
-          window.setTimeout(() => options.classList.remove('nbgrader-mod-invalid'), 1500);
+        const invalid = this._commitChoice(cell, {
+          id: id.value,
+          points: points.value,
+          options: options.value,
+          correct: correct.value,
+          // only when it was edited: the field shows the penalty rounded
+          penalty: penalty.value !== penalty.dataset.shown ? penalty.value : undefined
+        });
+        for (const [name, control] of [['options', options], ['penalty', penalty]] as [string, HTMLElement][]) {
+          if (invalid.includes(name)) {
+            control.classList.add('nbgrader-mod-invalid');
+            window.setTimeout(() => control.classList.remove('nbgrader-mod-invalid'), 1500);
+          }
         }
+        // show what the cell kept (the field has focus, so the refresh would leave it alone)
         this.refresh();
         return;
       }
@@ -535,6 +559,7 @@ export class CellBadges implements IDisposable {
     mode.addEventListener('change', commit);
     options.addEventListener('change', commit);
     correct.addEventListener('change', commit);
+    penalty.addEventListener('change', commit);
     type.addEventListener('change', commit);
     id.addEventListener('change', commit);
     points.addEventListener('change', commit);
@@ -547,41 +572,69 @@ export class CellBadges implements IDisposable {
     });
   }
 
-  /** The instructor clicked an option of a question: make it the correct one. */
-  private _setCorrect(cell: ICellModel, index: number): void {
-    const choice = parseChoice(cell.sharedModel.getSource());
-    if (choice) {
-      this._commitChoice(cell, '', '', choice.options.join('\n'), String(index));
-      this.refresh();
-    }
+  /** The instructor changed the question in its box: the correct option, or the text. */
+  private _changeChoice(cell: ICellModel, change: IChoiceChange): void {
+    this._commitChoice(cell, {
+      correct: change.correct === undefined ? undefined : String(change.correct),
+      question: change.question
+    });
+    this.refresh();
   }
 
   /**
    * Make the cell the answer cell of a multiple choice question, and write the
-   * question (options and correct option) in it and in the tests cell after it,
-   * which is created if there is none.
+   * question (text, options, correct option and penalty) in it and in the tests
+   * cell after it, which is created (collapsed) if there is none. What is not
+   * given is kept.
    *
-   * @returns True if the options were not valid (the previous ones are kept).
+   * @returns The fields that were not valid: the previous values are kept.
    */
   private _commitChoice(
     cell: ICellModel,
-    idText: string,
-    pointsText: string,
-    optionsText: string,
-    correctText: string
-  ): boolean {
+    input: {
+      id?: string;
+      points?: string;
+      options?: string;
+      correct?: string;
+      question?: string;
+      penalty?: string;
+    }
+  ): string[] {
     const model = this._panel.model!;
     const cells = Array.from(model.cells);
     const index = cells.indexOf(cell);
     const previous = parseChoice(cell.sharedModel.getSource());
-    let options = cleanOptions(optionsText);
-    let invalid = false;
+    const sources = cells.map(c => ({ cellType: c.type as string, source: c.sharedModel.getSource() }));
+    const testsIndex = findChoiceTests(sources, index);
+    const previousTests = testsIndex === null ? null : parseTests(sources[testsIndex].source);
+    const invalid: string[] = [];
+
+    // the options: at least two (keep what the question had, or start with defaults)
+    let options = input.options === undefined ? (previous?.options ?? [...DEFAULT_OPTIONS]) : cleanOptions(input.options);
     if (options.length < MIN_OPTIONS) {
-      // at least two options: keep what the question had (or start with defaults)
-      invalid = previous !== null || optionsText.trim() !== '';
+      invalid.push('options');
       options = previous ? previous.options : [...DEFAULT_OPTIONS];
     }
-    const correct = Math.min(Math.max(parseInt(correctText, 10) || 0, 0), options.length - 1);
+    const correctGiven = input.correct === undefined ? previous?.correct ?? 0 : parseInt(input.correct, 10) || 0;
+    const correct = Math.min(Math.max(correctGiven, 0), options.length - 1);
+    const question = input.question ?? previous?.question ?? '';
+
+    // the penalty of a wrong answer: a fraction of the points, 1 / (n - 1) unless changed
+    const wasDefault =
+      previousTests === null || Math.abs(previousTests.penalty - defaultPenalty(previousTests.count)) < 1e-9;
+    let penalty = wasDefault ? defaultPenalty(options.length) : previousTests!.penalty;
+    if (input.penalty !== undefined) {
+      if (input.penalty.trim() === '') {
+        penalty = defaultPenalty(options.length);
+      } else {
+        const typed = Number(input.penalty);
+        if (Number.isNaN(typed) || typed < 0 || typed > 1) {
+          invalid.push('penalty');
+        } else {
+          penalty = typed;
+        }
+      }
+    }
 
     // the answer cell: an autograded answer
     const suggest = (offset: number, taken: string[] = []) => (kind: CellType) => {
@@ -594,25 +647,23 @@ export class CellBadges implements IDisposable {
     const answer = applyEdit(
       CellModel.getNbgraderData(cell),
       'code',
-      { type: 'solution', id: idText, points: '' },
+      { type: 'solution', id: input.id ?? '', points: '' },
       suggest(0)
     );
     CellModel.setNbgraderData(answer.data, cell);
-    const answerSource = choiceAnswerSource(options, correct);
+    const answerSource = choiceAnswerSource(options, correct, question);
     if (cell.sharedModel.getSource() !== answerSource) {
       cell.sharedModel.setSource(answerSource);
     }
 
     // the tests cell that checks it, worth the points
-    const testsSource = choiceTestSource(options.length, correct);
-    const sources = cells.map(c => ({ cellType: c.type as string, source: c.sharedModel.getSource() }));
-    const testsIndex = findChoiceTests(sources, index);
+    const testsSource = choiceTestSource(options.length, correct, penalty);
     if (testsIndex !== null) {
       const tests = cells[testsIndex];
       const result = applyEdit(
         CellModel.getNbgraderData(tests),
         'code',
-        { type: 'tests', id: '', points: pointsText },
+        { type: 'tests', id: '', points: input.points ?? '' },
         suggest(1)
       );
       CellModel.setNbgraderData(result.data, tests);
@@ -623,13 +674,14 @@ export class CellBadges implements IDisposable {
       const result = applyEdit(
         null,
         'code',
-        { type: 'tests', id: '', points: pointsText },
+        { type: 'tests', id: '', points: input.points ?? '' },
         suggest(1, [answer.data?.getGradeId() ?? ''])
       );
       model.sharedModel.insertCell(index + 1, {
         cell_type: 'code',
         source: testsSource,
-        metadata: { nbgrader: result.data!.toJson() }
+        // nothing for the instructor to edit by hand: collapsed
+        metadata: { nbgrader: result.data!.toJson(), jupyter: { source_hidden: true } }
       } as any);
     }
     return invalid;
@@ -659,6 +711,15 @@ export class CellBadges implements IDisposable {
     const id = row('ID')?.value;
     setValue('id', id === '(none)' ? '' : id ?? '');
     setValue('points', row('Points')?.value ?? '');
+    if (isChoice && description.penalty !== undefined) {
+      // a fraction of the points; the field shows it rounded
+      const shown = String(Math.round(description.penalty * 10000) / 10000);
+      setValue('penalty', shown);
+      const penaltyField = popup.querySelector('input.nbgrader-BadgePopup-penalty') as HTMLInputElement;
+      if (document.activeElement !== penaltyField) {
+        penaltyField.dataset.shown = shown;
+      }
+    }
     if (isChoice && description.choice) {
       const textarea = popup.querySelector('textarea') as HTMLTextAreaElement;
       if (document.activeElement !== textarea) {
@@ -688,6 +749,7 @@ export class CellBadges implements IDisposable {
       mode: type.value === 'manual' && markdown,
       options: isChoice,
       correct: isChoice,
+      penalty: isChoice,
       id: !!row('ID'),
       points: !!row('Points'),
       students: !!row('Students')

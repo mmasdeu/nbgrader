@@ -81,7 +81,7 @@ function wrapActiveCell(panel: NotebookPanel, hiddenTests: boolean): void {
   const source = model.sharedModel.getSource();
   const lang = language(panel);
   model.sharedModel.setSource(
-    hiddenTests ? wrapHiddenTests(source, first, last, lang) : wrapSolution(source, first, last, lang)
+    hiddenTests ? wrapHiddenTests(source, first, last, lang) : wrapSolution(source, first, last, lang, model.type === 'markdown')
   );
 
   // a cell without nbgrader settings becomes the matching nbgrader cell
@@ -178,7 +178,7 @@ export const createAssignmentCommands: JupyterFrontEndPlugin<void> = {
     });
     commands.addCommand(commandIDs.addWrittenQuestion, {
       label: 'Add Written Question',
-      caption: 'Insert a question text and a manually graded answer below the active cell',
+      caption: 'Insert a manually graded question (the question and the answer region in one cell) below the active cell',
       isEnabled,
       execute: run(panel => addQuestion(panel, 'written'))
     });

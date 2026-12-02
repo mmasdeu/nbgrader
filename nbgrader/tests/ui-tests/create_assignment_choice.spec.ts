@@ -4,10 +4,13 @@ import {
   choiceAnswerSource,
   choiceTestSource,
   cleanOptions,
+  defaultPenalty,
   findChoiceTests,
   isChoiceTests,
   parseChoice,
   parseOptions,
+  parseQuestion,
+  parseTests,
   readAnswer,
   studentSource
 } from '../../../src/create_assignment/choice';
@@ -21,7 +24,7 @@ test.describe('multiple choice questions', () => {
 
   test('the answer cell reads back', () => {
     const source = choiceAnswerSource(options, 1);
-    expect(parseChoice(source)).toEqual({ options, correct: 1 });
+    expect(parseChoice(source)).toEqual({ question: '', options, correct: 1 });
     expect(source).toContain('#   B) Rome');
     expect(source).toContain('answer = None');
   });
@@ -101,5 +104,42 @@ test.describe('multiple choice questions', () => {
   test('the instructor\'s cell has no student answer', () => {
     expect(readAnswer(choiceAnswerSource(options, 1))).toBeNull();
     expect(readAnswer('answer = "A"')).toBeNull();
+  });
+
+  test('the question is Markdown in the comments of the answer cell', () => {
+    const question = '## Capitals\n\nWhich is the capital of **Spain**?\n\n  A) not an option, this is the question';
+    const source = choiceAnswerSource(options, 2, question);
+    expect(parseQuestion(source)).toEqual({ question, options });
+    expect(parseChoice(source)).toEqual({ question, options, correct: 2 });
+    // the student's cell keeps the question
+    const answered = studentSource(options, 0, question);
+    expect(parseQuestion(answered)).toEqual({ question, options });
+    expect(readAnswer(answered)).toBe(0);
+    // no question
+    expect(parseQuestion(choiceAnswerSource(options, 0))).toEqual({ question: '', options });
+    // blank lines of the question survive
+    expect(parseQuestion(choiceAnswerSource(options, 0, 'a\n\nb'))!.question).toBe('a\n\nb');
+  });
+
+  test('a wrong answer costs 1/(n-1) of the points by default', () => {
+    expect(defaultPenalty(2)).toBe(1);
+    expect(defaultPenalty(4)).toBeCloseTo(1 / 3);
+    const tests = choiceTestSource(4, 2);
+    expect(tests).toContain('"fraction": -0.3333333333333333');
+    expect(tests).toContain('if answer != "C":');
+    expect(parseTests(tests)).toEqual({ count: 4, correct: 2, penalty: 1 / 3 });
+    // the penalty is only in the hidden tests
+    const visible = tests.slice(0, tests.indexOf('### BEGIN HIDDEN TESTS'));
+    expect(visible).not.toContain('fraction');
+    expect(visible).not.toContain('"C":');
+  });
+
+  test('another penalty, or none', () => {
+    expect(parseTests(choiceTestSource(3, 0, 0.25))).toEqual({ count: 3, correct: 0, penalty: 0.25 });
+    const none = choiceTestSource(3, 1, 0);
+    expect(none).toContain('assert answer == "B"');
+    expect(none).not.toContain('fraction');
+    expect(parseTests(none)).toEqual({ count: 3, correct: 1, penalty: 0 });
+    expect(parseTests('assert True')).toBeNull();
   });
 });
