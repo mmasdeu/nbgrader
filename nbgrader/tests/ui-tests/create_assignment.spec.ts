@@ -191,18 +191,62 @@ test("manual cell", async ({ page, tmpPath }) => {
 });
 
 /*
- * Task cells.
+ * Manually graded: the students answer in the cell (an answer), or in cells of their own (a task).
+ * Tasks are markdown cells.
  */
 test("task cell", async ({ page, tmpPath }) => {
   await openAndActivate(page, tmpPath);
+  await page.locator(".jp-Cell .jp-InputArea-prompt").nth(0).click();
+  await page.keyboard.press("m");
   await openPopup(page);
-  await selectType(page, "task");
+  await selectType(page, "manual");
+  expect(await getCellMetadata(page)).toHaveProperty("solution", true);
+  await page.locator(".nbgrader-BadgePopup select.nbgrader-BadgePopup-mode").selectOption("own");
   const metadata = await getCellMetadata(page);
   expect(metadata).toHaveProperty("task", true);
   expect(metadata).toHaveProperty("locked", true);
   await setPopupField(page, "points", "3");
   expect(await getCellMetadata(page)).toHaveProperty("points", 3);
   await expect(summary(page)).toContainText("3 pts");
+  // back to an answer
+  await page.locator(".nbgrader-BadgePopup select.nbgrader-BadgePopup-mode").selectOption("here");
+  expect(await getCellMetadata(page)).toHaveProperty("solution", true);
+});
+
+/*
+ * A code cell has no choice of where the students answer.
+ */
+test("no task choice for code cells", async ({ page, tmpPath }) => {
+  await openAndActivate(page, tmpPath);
+  await openPopup(page);
+  await selectType(page, "manual");
+  await expect(page.locator(".nbgrader-BadgePopup select.nbgrader-BadgePopup-mode")).toBeHidden();
+});
+
+/*
+ * A multiple choice question: an answer cell with the options, and a tests cell after it.
+ */
+test("multiple choice question", async ({ page, tmpPath }) => {
+  await openAndActivate(page, tmpPath);
+  await openPopup(page);
+  await selectType(page, "choice");
+  await expect(page.locator(".jp-Notebook .jp-Cell")).toHaveCount(2);
+  await page.locator(".nbgrader-BadgePopup textarea").fill("Paris\nRome\nMadrid");
+  await page.locator(".nbgrader-BadgePopup select.nbgrader-BadgePopup-correct").focus();
+  await page.locator(".nbgrader-BadgePopup select.nbgrader-BadgePopup-correct").selectOption("1");
+  await setPopupField(page, "points", "4");
+
+  const answer = await getCellMetadata(page, 0);
+  expect(answer).toHaveProperty("solution", true);
+  expect(answer).toHaveProperty("grade", false);
+  const tests = await getCellMetadata(page, 1);
+  expect(tests).toHaveProperty("grade", true);
+  expect(tests).toHaveProperty("locked", true);
+  expect(tests).toHaveProperty("points", 4);
+  await expect(page.locator(".jp-Notebook .jp-Cell").nth(0).locator(".nbgrader-CellBadge")).toContainText(
+    "Multiple choice question"
+  );
+  await expect(summary(page)).toContainText("4 pts");
 });
 
 /*

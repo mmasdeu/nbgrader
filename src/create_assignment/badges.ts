@@ -11,10 +11,21 @@ import {
   describePoints,
   describePopup,
   IBadgePopup,
+  POPUP_LABELS,
   pointsBreakdown,
   TYPE_HELP,
-  TYPE_LABELS
+  TYPE_HELP_CHOICE
 } from './badge';
+import {
+  choiceAnswerSource,
+  choiceTestSource,
+  cleanOptions,
+  DEFAULT_OPTIONS,
+  findChoiceTests,
+  LETTERS,
+  MIN_OPTIONS,
+  parseChoice
+} from './choice';
 import { CellModel, CellType } from './create_assignment_model';
 import { applyEdit, CODE_ONLY_TYPES } from './edit';
 import { suggestId } from './ids';
@@ -185,11 +196,13 @@ export class CellBadges implements IDisposable {
 
     const issues = show ? lintModel(panel.model) : [];
     this._issues = issues;
+    const sources = cells.map(cell => ({ cellType: cell.type as string, source: cell.sharedModel.getSource() }));
     let marked = 0;
     panel.content.widgets.forEach((widget, index) => {
       const node = widget.node;
       const data = CellModel.getNbgraderData(widget.model);
-      const badge = show ? describeBadge(data, widget.model.type) : null;
+      const source = sources[index]?.source;
+      const badge = show ? describeBadge(data, widget.model.type, source) : null;
       const cellIssues = issues.filter(issue => issue.index === index);
       if (badge !== null) {
         marked++;
@@ -210,9 +223,16 @@ export class CellBadges implements IDisposable {
         node.querySelector(`:scope > .${POINTS_CLASS}`)?.remove();
       }
       this._cells.set(node, widget.model);
+      const testsIndex = findChoiceTests(sources, index);
       this._popups.set(
         node,
-        describePopup(data, widget.model.type, cellIssues.map(issue => issue.message))
+        describePopup(
+          data,
+          widget.model.type,
+          cellIssues.map(issue => issue.message),
+          source,
+          testsIndex === null ? undefined : CellModel.getNbgraderData(cells[testsIndex])?.getPoints()
+        )
       );
       if (cellIssues.some(issue => issue.severity === 'error')) {
         node.dataset.nbgraderIssue = 'error';
@@ -410,6 +430,7 @@ export class CellBadges implements IDisposable {
   /** The form of the popup: type, ID and points of the cell. */
   private _build(popup: HTMLElement, node: HTMLElement): void {
     const cell = this._cells.get(node)!;
+    popup.dataset.cellType = cell.type;
     const field = (label: string, control: HTMLElement, name: string) => {
       const term = document.createElement('label');
       term.textContent = label;
@@ -423,28 +444,47 @@ export class CellBadges implements IDisposable {
     help.className = 'nbgrader-BadgePopup-help';
 
     const type = document.createElement('select');
-    for (const value of ['', 'solution', 'tests', 'manual', 'task', 'readonly'] as CellType[]) {
+    const kernel = (this._panel.model?.getMetadata('kernelspec') as any)?.language as string | undefined;
+    for (const value of ['', 'solution', 'choice', 'tests', 'manual', 'readonly']) {
       const option = document.createElement('option');
       option.value = value;
-      option.textContent = value === '' ? 'Not graded' : TYPE_LABELS[value];
-      option.title = TYPE_HELP[value];
-      if (cell.type !== 'code' && CODE_ONLY_TYPES.includes(value)) {
+      option.textContent = POPUP_LABELS[value];
+      option.title = value === 'choice' ? TYPE_HELP_CHOICE : TYPE_HELP[value];
+      if (cell.type !== 'code' && (CODE_ONLY_TYPES as string[]).includes(value) || cell.type !== 'code' && value === 'choice') {
         option.disabled = true;
         option.textContent += ' (code cells only)';
+      } else if (value === 'choice' && kernel && !/python/i.test(kernel)) {
+        option.disabled = true;
+        option.textContent += ' (Python only)';
       }
       type.appendChild(option);
+    }
+    // manually graded: the students answer in the cell (an answer) or in cells of their own (a task)
+    const mode = document.createElement('select');
+    for (const [value, label] of [['here', 'in this cell'], ['own', 'in cells of their own (a task)']]) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      mode.appendChild(option);
     }
     const id = document.createElement('input');
     id.type = 'text';
     const points = document.createElement('input');
     points.type = 'number';
     points.min = '0';
+    const options = document.createElement('textarea');
+    options.rows = 4;
+    options.placeholder = 'One option per line';
+    const correct = document.createElement('select');
     const students = document.createElement('div');
 
     const form = document.createElement('div');
     form.className = 'nbgrader-BadgePopup-form';
     form.append(
       ...field('Type', type, 'type'),
+      ...field('Students answer', mode, 'mode'),
+      ...field('Options', options, 'options'),
+      ...field('Correct option', correct, 'correct'),
       ...field('ID', id, 'id'),
       ...field('Points', points, 'points'),
       ...field('Students', students, 'students')
@@ -458,12 +498,25 @@ export class CellBadges implements IDisposable {
       if (!model) {
         return;
       }
+      if (type.value === 'choice') {
+        const flash = this._commitChoice(cell, id.value, points.value, options.value, correct.value);
+        if (flash) {
+          options.classList.add('nbgrader-mod-invalid');
+          window.setTimeout(() => options.classList.remove('nbgrader-mod-invalid'), 1500);
+        }
+        this.refresh();
+        return;
+      }
       const cells = idCells(model.cells);
       const index = Array.from(model.cells).indexOf(cell);
+      // tasks are markdown cells
+      const effective = (type.value === 'manual' && mode.value === 'own' && cell.type === 'markdown'
+        ? 'task'
+        : type.value) as CellType;
       const result = applyEdit(
         CellModel.getNbgraderData(cell),
         cell.type,
-        { type: type.value as CellType, id: id.value, points: points.value },
+        { type: effective, id: id.value, points: points.value },
         kind => suggestId(cells, index, kind)
       );
       if (result.invalidPoints) {
@@ -476,6 +529,9 @@ export class CellBadges implements IDisposable {
       // show the result at once (the notebook's own update comes a little later)
       this.refresh();
     };
+    mode.addEventListener('change', commit);
+    options.addEventListener('change', commit);
+    correct.addEventListener('change', commit);
     type.addEventListener('change', commit);
     id.addEventListener('change', commit);
     points.addEventListener('change', commit);
@@ -486,6 +542,85 @@ export class CellBadges implements IDisposable {
       }
       event.stopPropagation();
     });
+  }
+
+  /**
+   * Make the cell the answer cell of a multiple choice question, and write the
+   * question (options and correct option) in it and in the tests cell after it,
+   * which is created if there is none.
+   *
+   * @returns True if the options were not valid (the previous ones are kept).
+   */
+  private _commitChoice(
+    cell: ICellModel,
+    idText: string,
+    pointsText: string,
+    optionsText: string,
+    correctText: string
+  ): boolean {
+    const model = this._panel.model!;
+    const cells = Array.from(model.cells);
+    const index = cells.indexOf(cell);
+    const previous = parseChoice(cell.sharedModel.getSource());
+    let options = cleanOptions(optionsText);
+    let invalid = false;
+    if (options.length < MIN_OPTIONS) {
+      // at least two options: keep what the question had (or start with defaults)
+      invalid = previous !== null || optionsText.trim() !== '';
+      options = previous ? previous.options : [...DEFAULT_OPTIONS];
+    }
+    const correct = Math.min(Math.max(parseInt(correctText, 10) || 0, 0), options.length - 1);
+
+    // the answer cell: an autograded answer
+    const suggest = (offset: number, taken: string[] = []) => (kind: CellType) => {
+      const simulated = idCells(model.cells);
+      if (offset > 0) {
+        simulated.splice(index + offset, 0, { cellType: 'code', source: '', gradeId: null });
+      }
+      return suggestId(simulated, index + offset, kind, taken);
+    };
+    const answer = applyEdit(
+      CellModel.getNbgraderData(cell),
+      'code',
+      { type: 'solution', id: idText, points: '' },
+      suggest(0)
+    );
+    CellModel.setNbgraderData(answer.data, cell);
+    const answerSource = choiceAnswerSource(options, correct);
+    if (cell.sharedModel.getSource() !== answerSource) {
+      cell.sharedModel.setSource(answerSource);
+    }
+
+    // the tests cell that checks it, worth the points
+    const testsSource = choiceTestSource(options.length, correct);
+    const sources = cells.map(c => ({ cellType: c.type as string, source: c.sharedModel.getSource() }));
+    const testsIndex = findChoiceTests(sources, index);
+    if (testsIndex !== null) {
+      const tests = cells[testsIndex];
+      const result = applyEdit(
+        CellModel.getNbgraderData(tests),
+        'code',
+        { type: 'tests', id: '', points: pointsText },
+        suggest(1)
+      );
+      CellModel.setNbgraderData(result.data, tests);
+      if (tests.sharedModel.getSource() !== testsSource) {
+        tests.sharedModel.setSource(testsSource);
+      }
+    } else {
+      const result = applyEdit(
+        null,
+        'code',
+        { type: 'tests', id: '', points: pointsText },
+        suggest(1, [answer.data?.getGradeId() ?? ''])
+      );
+      model.sharedModel.insertCell(index + 1, {
+        cell_type: 'code',
+        source: testsSource,
+        metadata: { nbgrader: result.data!.toJson() }
+      } as any);
+    }
+    return invalid;
   }
 
   /** Show the current settings in the form (without disturbing what is being typed). */
@@ -499,17 +634,55 @@ export class CellBadges implements IDisposable {
     };
     popup.querySelector('.nbgrader-BadgePopup-title')!.textContent = description.title;
     popup.querySelector('.nbgrader-BadgePopup-help')!.textContent = description.help;
-    const type = popup.querySelector('select') as HTMLSelectElement;
+    const type = popup.querySelector('select.nbgrader-BadgePopup-type') as HTMLSelectElement;
+    const mode = popup.querySelector('select.nbgrader-BadgePopup-mode') as HTMLSelectElement;
     if (document.activeElement !== type) {
-      type.value = description.type;
+      // manually graded answers and tasks are one entry of the list
+      type.value = description.type === 'task' ? 'manual' : description.type;
     }
+    if (document.activeElement !== mode) {
+      mode.value = description.type === 'task' ? 'own' : 'here';
+    }
+    const isChoice = description.type === 'choice';
     const id = row('ID')?.value;
     setValue('id', id === '(none)' ? '' : id ?? '');
     setValue('points', row('Points')?.value ?? '');
+    if (isChoice && description.choice) {
+      const textarea = popup.querySelector('textarea') as HTMLTextAreaElement;
+      if (document.activeElement !== textarea) {
+        textarea.value = description.choice.options.join('\n');
+      }
+      const correct = popup.querySelector('select.nbgrader-BadgePopup-correct') as HTMLSelectElement;
+      if (correct.options.length !== description.choice.options.length) {
+        correct.textContent = '';
+        description.choice.options.forEach((text, i) => {
+          const option = document.createElement('option');
+          option.value = String(i);
+          option.textContent = `${LETTERS[i]}) ${text}`;
+          correct.appendChild(option);
+        });
+      } else {
+        description.choice.options.forEach((text, i) => {
+          correct.options[i].textContent = `${LETTERS[i]}) ${text}`;
+        });
+      }
+      if (document.activeElement !== correct) {
+        correct.value = String(description.choice.correct);
+      }
+    }
     // the fields that make no sense for this kind of cell are hidden
-    for (const [name, label] of [['id', 'ID'], ['points', 'Points'], ['students', 'Students']]) {
+    const markdown = popup.dataset.cellType === 'markdown';
+    const visible: { [name: string]: boolean } = {
+      mode: type.value === 'manual' && markdown,
+      options: isChoice,
+      correct: isChoice,
+      id: !!row('ID'),
+      points: !!row('Points'),
+      students: !!row('Students')
+    };
+    for (const name of Object.keys(visible)) {
       popup.querySelectorAll(`.nbgrader-BadgePopup-${name}`).forEach(element => {
-        (element as HTMLElement).style.display = row(label) ? '' : 'none';
+        (element as HTMLElement).style.display = visible[name] ? '' : 'none';
       });
     }
     popup.querySelector('div.nbgrader-BadgePopup-students')!.textContent = row('Students')?.value ?? '';

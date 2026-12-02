@@ -16,6 +16,7 @@ export const commandIDs = {
   wrapHiddenTests: 'nbgrader:wrap-hidden-tests',
   addAutogradedQuestion: 'nbgrader:add-autograded-question',
   addWrittenQuestion: 'nbgrader:add-written-question',
+  addChoiceQuestion: 'nbgrader:add-choice-question',
   addTask: 'nbgrader:add-task'
 };
 
@@ -180,6 +181,12 @@ export const createAssignmentCommands: JupyterFrontEndPlugin<void> = {
       caption: 'Insert a question text and a manually graded answer below the active cell',
       isEnabled,
       execute: run(panel => addQuestion(panel, 'written'))
+    });
+    commands.addCommand(commandIDs.addChoiceQuestion, {
+      label: 'Add Multiple Choice Question',
+      caption: 'Insert a question text, an answer cell with the options and a tests cell below the active cell',
+      isEnabled,
+      execute: run(panel => addQuestion(panel, 'choice'))
     });
     commands.addCommand(commandIDs.addTask, {
       label: 'Add Task',

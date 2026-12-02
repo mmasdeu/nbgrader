@@ -1,3 +1,4 @@
+import { choiceAnswerSource, choiceTestSource, DEFAULT_OPTIONS } from './choice';
 import { DEFAULT_MARKERS } from './lint';
 
 /**
@@ -62,7 +63,7 @@ export const wrapHiddenTests = (source: string, first: number | null, last: numb
   wrapRegion(
     source, first, last, DEFAULT_MARKERS.beginHiddenTests, DEFAULT_MARKERS.endHiddenTests, commentPrefix(language));
 
-export type QuestionKind = 'autograded' | 'written' | 'task';
+export type QuestionKind = 'autograded' | 'written' | 'task' | 'choice';
 
 /**
  * A cell of a question template.
@@ -118,5 +119,20 @@ export function questionTemplate(
       ];
     case 'task':
       return [{ ...prompt, nbgraderType: 'task', points: 1 }];
+    case 'choice':
+      return [
+        { ...prompt, source: `### Question ${number}\n\nDescribe the question here. The options are listed in the answer cell.` },
+        {
+          cellType: 'code',
+          source: choiceAnswerSource(DEFAULT_OPTIONS, 0),
+          nbgraderType: 'solution'
+        },
+        {
+          cellType: 'code',
+          source: choiceTestSource(DEFAULT_OPTIONS.length, 0),
+          nbgraderType: 'tests',
+          points: 1
+        }
+      ];
   }
 }

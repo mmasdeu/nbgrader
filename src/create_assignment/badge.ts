@@ -1,6 +1,8 @@
 import { CellType, NbgraderMetadata } from './create_assignment_model';
 import * as nbformat from '@jupyterlab/nbformat';
 
+import { IChoice, parseChoice } from './choice';
+
 export const TYPE_LABELS: { [type: string]: string } = {
   manual: 'Manually graded answer',
   task: 'Manually graded task',
@@ -25,12 +27,32 @@ export const TYPE_HELP: { [type: string]: string } = {
   readonly: 'Students can see this cell but changes to it are discarded.'
 };
 
+/** What the popup of a badge offers: the types of the nbgrader tool and multiple choice questions. */
+export type PopupType = CellType | 'choice';
+
+/**
+ * The types of the popup. Manually graded answers and tasks are one entry, with
+ * a choice of where the students answer (see `IBadgePopup.type`).
+ */
+export const POPUP_LABELS: { [type: string]: string } = {
+  '': 'Not graded',
+  solution: 'Autograded answer',
+  choice: 'Multiple choice question',
+  tests: 'Autograded tests',
+  manual: 'Manually graded',
+  readonly: 'Read-only'
+};
+
+export const TYPE_HELP_CHOICE =
+  'The students choose one option by setting `answer` to its letter in the answer cell; ' +
+  'a tests cell after it, worth the points, checks it. Choosing this type replaces the content of the cell.';
+
 /**
  * What a cell's badge shows.
  */
 export interface IBadge {
   /** The nbgrader cell type, used to colour the badge. */
-  type: CellType;
+  type: PopupType;
   /** The text of the badge. */
   text: string;
 }
@@ -41,7 +63,8 @@ export interface IBadge {
  */
 export function describeBadge(
   data: NbgraderMetadata | null,
-  cellType: nbformat.CellType
+  cellType: nbformat.CellType,
+  source?: string
 ): IBadge | null {
   if (data === null) {
     return null;
@@ -50,7 +73,8 @@ export function describeBadge(
   if (type === '') {
     return null;
   }
-  const parts = [TYPE_LABELS[type]];
+  const choice = type === 'solution' && source !== undefined && parseChoice(source) !== null;
+  const parts = [choice ? POPUP_LABELS.choice : TYPE_LABELS[type]];
   // the points are shown large in the margin of the cell, not in the badge
   const id = data.getGradeId();
   if (id) {
@@ -60,7 +84,7 @@ export function describeBadge(
   if (data.isLocked()) {
     text += ' 🔒';
   }
-  return { type, text };
+  return { type: choice ? 'choice' : type, text };
 }
 
 /**
@@ -111,12 +135,13 @@ export function describePoints(points: IPointsBreakdown): string {
   return `Autograded ${points.autograded} · Manual ${points.manual} · Tasks ${points.tasks}`;
 }
 
-/**
- * What the popup of a badge shows about a cell.
- */
 export interface IBadgePopup {
-  /** The nbgrader type of the cell ('' for a cell that is not graded). */
-  type: CellType;
+  /**
+   * The type of the cell: the type of the nbgrader tool ('' for a cell that is
+   * not graded), or 'choice' for the answer cell of a multiple choice question.
+   * 'manual' and 'task' are shown as one entry of the popup, "Manually graded".
+   */
+  type: PopupType;
   title: string;
   /** What this kind of cell means for the students. */
   help: string;
@@ -124,17 +149,24 @@ export interface IBadgePopup {
   rows: { label: string; value: string }[];
   /** The problems of the cell (messages of the checks). */
   issues: string[];
+  /** The question, for a multiple choice question. */
+  choice?: IChoice;
 }
 
 /**
  * Describe the nbgrader settings of a cell in full, for the popup of its badge.
  * A cell without nbgrader settings gets a description too (type '', help for
  * ordinary cells, no ID or points), so that the popup can make it one.
+ *
+ * @param source The text of the cell, to recognise a multiple choice question.
+ * @param choicePoints The points of the tests cell of a multiple choice question.
  */
 export function describePopup(
   data: NbgraderMetadata | null,
   cellType: nbformat.CellType,
-  issues: string[] = []
+  issues: string[] = [],
+  source?: string,
+  choicePoints?: number
 ): IBadgePopup {
   const type = data === null ? '' : data.getType(cellType);
   if (data === null || type === '') {
@@ -144,6 +176,22 @@ export function describePopup(
       help: TYPE_HELP[''],
       rows: [{ label: 'Type', value: 'Not graded' }],
       issues
+    };
+  }
+  const choice = type === 'solution' && source !== undefined ? parseChoice(source) : null;
+  if (choice !== null) {
+    return {
+      type: 'choice',
+      title: POPUP_LABELS.choice,
+      help: TYPE_HELP_CHOICE,
+      rows: [
+        { label: 'Type', value: POPUP_LABELS.choice },
+        { label: 'ID', value: data.getGradeId() || '(none)' },
+        { label: 'Points', value: `${choicePoints ?? 1}` },
+        { label: 'Students', value: 'can edit this cell' }
+      ],
+      issues,
+      choice
     };
   }
   const rows = [{ label: 'Type', value: TYPE_LABELS[type] }];

@@ -32,6 +32,11 @@ changed directly in the notebook.
   hidden tests are gone, the visible test stays, the formulas render, no page errors. (For a
   notebook whose kernel language has no code stub configured, e.g. Julia, the error dialog says
   so.)
+- **One entry for manually graded cells**: "Manually graded answer" and "Manually graded task"
+  are one entry, "Manually graded", with a "Students answer" choice: *in this cell* (an answer) or
+  *in cells of their own (a task)*; the second is only offered for markdown cells, as tasks are
+  markdown cells. The metadata, the gradebook and the badges are unchanged (`task: true` or
+  `solution + grade`); the badge still says "answer" or "task".
 - New cells get one point when they become worth points (`edit.ts`).
 - Layout: marked cells get a 22 px strip at the top for the badge, which is in its top left
   corner. The first version put it in the top right, where JupyterLab's own cell toolbar floats
@@ -57,3 +62,7 @@ for the sidebar) is deleted. Older ITEM files that describe the sidebar (10, 11,
 how it worked at the time.
 
 Not checked: Notebook 7, dark theme, narrow windows, the notebook toolbar when it overflows.
+
+## Multiple choice questions (item 28)
+
+See `ITEM_28.md`.

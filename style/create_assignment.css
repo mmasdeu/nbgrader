@@ -30,6 +30,10 @@
   --nbgrader-cell-color: var(--jp-success-color1);
 }
 
+.jp-Notebook .jp-Cell[data-nbgrader-type='choice'] {
+  --nbgrader-cell-color: var(--jp-info-color1, #00838f);
+}
+
 .jp-Notebook .jp-Cell[data-nbgrader-type='readonly'] {
   --nbgrader-cell-color: var(--jp-layout-color4);
 }
@@ -140,6 +144,7 @@
 }
 
 .nbgrader-BadgePopup select,
+.nbgrader-BadgePopup textarea,
 .nbgrader-BadgePopup input {
   box-sizing: border-box;
   width: 100%;
