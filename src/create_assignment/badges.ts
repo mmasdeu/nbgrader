@@ -34,6 +34,7 @@ export const CELL_SETTINGS_COMMAND = 'nbgrader:cell-settings';
 
 const REFRESH_DELAY = 200;
 const BADGE_CLASS = 'nbgrader-CellBadge';
+const POINTS_CLASS = 'nbgrader-CellPointsLabel';
 
 /**
  * A button of the notebook toolbar.
@@ -202,6 +203,12 @@ export class CellBadges implements IDisposable {
         delete node.dataset.nbgraderType;
         this._removeButton(node);
       }
+      // the points of a cell that is worth some, large in the left margin of the cell
+      if (badge !== null && data !== null && data.isGradable()) {
+        this._pointsLabel(node, data.getPoints());
+      } else {
+        node.querySelector(`:scope > .${POINTS_CLASS}`)?.remove();
+      }
       this._cells.set(node, widget.model);
       this._popups.set(
         node,
@@ -279,6 +286,24 @@ export class CellBadges implements IDisposable {
 
   private _removeButton(node: HTMLElement): void {
     node.querySelector(`:scope > .${BADGE_CLASS}`)?.remove();
+    node.querySelector(`:scope > .${POINTS_CLASS}`)?.remove();
+  }
+
+  /** The large points label of a cell (a number and "pt"/"pts"). */
+  private _pointsLabel(node: HTMLElement, points: number): void {
+    let label = node.querySelector(`:scope > .${POINTS_CLASS}`) as HTMLElement | null;
+    if (label === null) {
+      label = document.createElement('div');
+      label.className = POINTS_CLASS;
+      label.setAttribute('role', 'img');
+      label.appendChild(document.createElement('span')).className = 'nbgrader-CellPointsValue';
+      label.appendChild(document.createElement('span')).className = 'nbgrader-CellPointsUnit';
+      node.insertBefore(label, node.firstChild);
+    }
+    const shown = Number.isInteger(points) ? `${points}` : `${Math.round(points * 100) / 100}`;
+    label.querySelector('.nbgrader-CellPointsValue')!.textContent = shown;
+    label.querySelector('.nbgrader-CellPointsUnit')!.textContent = points === 1 ? 'pt' : 'pts';
+    label.setAttribute('aria-label', `${shown} ${points === 1 ? 'point' : 'points'}`);
   }
 
   private _toggleCellPopup(node: HTMLElement, button: HTMLElement): void {

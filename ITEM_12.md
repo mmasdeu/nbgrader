@@ -22,6 +22,11 @@ prompt, so on long notebooks you had to scroll two lists side by side.
   height of the cell, plus a solid bar on its left edge), so it is clear where each cell starts
   and ends; cells with an error turn red. This is CSS driven by `data-nbgrader-type` and
   `-issue`, set on the cell node by the plugin, with the colour in `--nbgrader-cell-color`.
+- **Points are shown large in the left margin**: a cell that is worth points (autograded tests,
+  manual answers, tasks) has its points as a 26 px bold number with "PTS" below it, in the colour
+  of its type, level with the middle of the cell (`.nbgrader-CellPointsLabel`). Typed cells get a
+  64 px margin on the left for it, so cells without points keep the same alignment; ordinary
+  cells are not shifted. It follows edits (12.5 shows as `12.5`).
 - The badge is a real `<button class="nbgrader-CellBadge">` child of the cell node (so it survives
   JupyterLab detaching cells that are out of view), **pinned to the top right corner of the cell
   with `position: absolute`**. It is out of the layout, so it cannot end up above or below the
