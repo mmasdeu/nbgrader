@@ -1,3 +1,5 @@
+import { splitQuestion } from './question';
+
 /**
  * Checks of the nbgrader cells of a notebook that is being turned into an
  * assignment. They find, while the instructor is editing, the problems that
@@ -171,6 +173,38 @@ export function lintNotebook(cells: ILintCell[], markers: IMarkers = DEFAULT_MAR
       } else if (points === 0) {
         add(index, 'warning', 'This cell is worth 0 points.');
       }
+    }
+  });
+
+  // a question in a single cell is split into its answer and its tests for the students
+  cells.forEach((cell, index) => {
+    const data = cell.nbgrader;
+    if (cell.cellType !== 'code' || !data?.solution || !data.grade) {
+      return;
+    }
+    const parts = splitQuestion(cell.source);
+    if (parts === null) {
+      return;
+    }
+    if (parts.tests.trim() === '') {
+      add(index, 'error', 'There are no tests after the "AUTOGRADER TESTS" line of this question.');
+    }
+    if (!parts.answer.includes(markers.beginSolution)) {
+      add(
+        index,
+        'error',
+        `The answer of this question has no "${markers.beginSolution}" region: students would get the cell as it is.`
+      );
+    }
+    // the tests of the question get the ID of the cell followed by "-tests"
+    const testsId = `${data.grade_id}-tests`;
+    const clash = cells.findIndex((c, i) => i !== index && c.nbgrader?.grade_id === testsId);
+    if (clash >= 0) {
+      add(
+        index,
+        'error',
+        `The tests of this question get the ID "${testsId}", which cell ${clash + 1} already uses.`
+      );
     }
   });
 

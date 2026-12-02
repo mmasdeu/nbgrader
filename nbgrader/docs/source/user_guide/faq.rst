@@ -235,6 +235,31 @@ A value that is not a number (or is negative, when it is not given with the MIME
 ``'full'`` (the default for now) gives full credit, ``'zero'`` none, and ``'manual'``
 leaves the cell to be graded by hand.
 
+Can the answer and its tests be written in a single cell?
+--------------------------------------------------------
+Yes. An autograded question needs two cells for the students (an answer, which they edit, and
+locked tests), but the instructor can write both in one code cell: mark it as both a *solution*
+and a *grade* cell (the "Autograded question" type of the Create assignment tool), with the
+answer first, then a line with ``AUTOGRADER TESTS``, then the tests:
+
+.. code:: python
+
+   def double(x):
+       ### BEGIN SOLUTION
+       return 2 * x
+       ### END SOLUTION
+
+   ### AUTOGRADER TESTS
+   assert double(2) == 4
+   ### BEGIN HIDDEN TESTS
+   assert double(-1) == -2
+   ### END HIDDEN TESTS
+
+``nbgrader generate_assignment`` (and ``generate_solution``) splits it in two: an autograded
+answer with the ID of the cell, then the autograded tests, worth the points of the cell, with the
+ID ``<id>-tests`` (which must be free). Only cells that are both solution and grade cells and
+that have the line are split; the line can be changed with ``SplitCells.tests_delimiter``.
+
 What should I do if validation or grading of a notebook fails with a "Timeout waiting for execute reply" error?
 ---------------------------------------------------------------------------------------------------------------
 This occurs because the validator or autograder is taking too long to validate or autograde your notebook. This

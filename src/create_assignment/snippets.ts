@@ -1,4 +1,5 @@
-import { choiceAnswerSource, choiceTestSource, DEFAULT_OPTIONS } from './choice';
+import { choiceCellSource, DEFAULT_OPTIONS } from './choice';
+import { joinQuestion } from './question';
 import { DEFAULT_MARKERS } from './lint';
 
 /**
@@ -98,7 +99,7 @@ export interface ITemplateCell {
   cellType: 'code' | 'markdown';
   source: string;
   /** The nbgrader cell type (as in the Create Assignment tool); a plain cell if missing. */
-  nbgraderType?: 'solution' | 'tests' | 'manual' | 'task';
+  nbgraderType?: 'solution' | 'tests' | 'manual' | 'task' | 'question';
   points?: number;
 }
 
@@ -119,17 +120,17 @@ export function questionTemplate(
   };
   switch (kind) {
     case 'autograded':
+      // the answer and its tests in one cell: nbgrader splits it in two for the students
       return [
         prompt,
         {
           cellType: 'code',
-          source: wrapSolution(`${prefix} write the solution here`, null, null, language),
-          nbgraderType: 'solution'
-        },
-        {
-          cellType: 'code',
-          source: `${prefix} replace with the tests of question ${number}\nassert True`,
-          nbgraderType: 'tests',
+          source: joinQuestion(
+            wrapSolution(`${prefix} write the solution here`, null, null, language),
+            `${prefix} replace with the tests of question ${number}\nassert True`,
+            language
+          ),
+          nbgraderType: 'question',
           points: 1
         }
       ];
@@ -152,17 +153,12 @@ export function questionTemplate(
     case 'task':
       return [{ ...prompt, nbgraderType: 'task', points: 1 }];
     case 'choice':
+      // the whole question is one cell
       return [
-        { ...prompt, source: `### Question ${number}\n\nDescribe the question here. The options are listed in the answer cell.` },
         {
           cellType: 'code',
-          source: choiceAnswerSource(DEFAULT_OPTIONS, 0),
-          nbgraderType: 'solution'
-        },
-        {
-          cellType: 'code',
-          source: choiceTestSource(DEFAULT_OPTIONS.length, 0),
-          nbgraderType: 'tests',
+          source: choiceCellSource(DEFAULT_OPTIONS, 0, `### Question ${number}\n\nDescribe the question here.`),
+          nbgraderType: 'question',
           points: 1
         }
       ];

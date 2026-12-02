@@ -2,11 +2,10 @@ import { expect, test } from '@playwright/test';
 
 import {
   choiceAnswerSource,
+  choiceCellSource,
   choiceTestSource,
   cleanOptions,
   defaultPenalty,
-  findChoiceTests,
-  isChoiceTests,
   parseChoice,
   parseOptions,
   parseQuestion,
@@ -15,6 +14,7 @@ import {
   studentSource
 } from '../../../src/create_assignment/choice';
 import { lintNotebook } from '../../../src/create_assignment/lint';
+import { splitQuestion } from '../../../src/create_assignment/question';
 import { questionTemplate } from '../../../src/create_assignment/snippets';
 
 // The text of multiple choice questions; no browser needed.
@@ -43,19 +43,19 @@ test.describe('multiple choice questions', () => {
   test('other cells are not questions', () => {
     expect(parseChoice('answer = None')).toBeNull();
     expect(parseChoice(choiceAnswerSource(options, 0).replace('answer = "A"', 'answer = "Z"'))).toBeNull();
-    expect(isChoiceTests('assert True')).toBe(false);
-    expect(isChoiceTests(choiceTestSource(3, 0))).toBe(true);
+    expect(parseTests('assert True')).toBeNull();
+    expect(parseTests(choiceTestSource(3, 0))).not.toBeNull();
   });
 
-  test('the tests cell is the cell after the answer cell', () => {
-    const cells = [
-      { cellType: 'code', source: choiceAnswerSource(options, 0) },
-      { cellType: 'code', source: choiceTestSource(3, 0) },
-      { cellType: 'code', source: 'print(1)' }
-    ];
-    expect(findChoiceTests(cells, 0)).toBe(1);
-    expect(findChoiceTests(cells, 1)).toBeNull();
-    expect(findChoiceTests(cells, 2)).toBeNull();
+  test('the cell of the instructor holds the answer and the tests, split by one line', () => {
+    const source = choiceCellSource(options, 1, 'Which?');
+    const parts = splitQuestion(source)!;
+    expect(parts.answer).toBe(choiceAnswerSource(options, 1, 'Which?'));
+    expect(parts.tests).toBe(choiceTestSource(3, 1));
+    expect(source).toContain('\n### AUTOGRADER TESTS\n');
+    expect(parseChoice(source)).toEqual({ question: 'Which?', options, correct: 1 });
+    expect(parseTests(source)).toEqual({ count: 3, correct: 1, penalty: 0.5 });
+    expect(readAnswer(source)).toBeNull();
   });
 
   test('options are cleaned', () => {
@@ -63,27 +63,18 @@ test.describe('multiple choice questions', () => {
     expect(cleanOptions(Array(15).fill('x'))).toHaveLength(10);
   });
 
-  test('the template is a valid autograded question', () => {
+  test('the template is a single valid cell', () => {
     const cells = questionTemplate('choice', 1);
-    expect(cells.map(c => c.nbgraderType)).toEqual([undefined, 'solution', 'tests']);
-    expect(parseChoice(cells[1].source)).not.toBeNull();
-    expect(isChoiceTests(cells[2].source)).toBe(true);
-    const lint = lintNotebook(
-      cells.map((c, i) => ({
-        cellType: c.cellType,
-        source: c.source,
-        nbgrader: c.nbgraderType
-          ? {
-              schema_version: 3,
-              grade_id: `q${i}`,
-              grade: c.nbgraderType === 'tests',
-              solution: c.nbgraderType === 'solution',
-              locked: c.nbgraderType === 'tests',
-              points: c.points
-            }
-          : null
-      })) as any
-    );
+    expect(cells.map(c => c.nbgraderType)).toEqual(['question']);
+    expect(parseChoice(cells[0].source)).not.toBeNull();
+    expect(parseTests(cells[0].source)).not.toBeNull();
+    const lint = lintNotebook([
+      {
+        cellType: 'code',
+        source: cells[0].source,
+        nbgrader: { schema_version: 3, grade_id: 'q1', grade: true, solution: true, locked: false, points: cells[0].points }
+      } as any
+    ]);
     expect(lint.filter(issue => issue.severity === 'error')).toEqual([]);
   });
 

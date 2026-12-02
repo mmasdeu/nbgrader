@@ -6,6 +6,7 @@ import { INotebookTracker, NotebookPanel } from '@jupyterlab/notebook';
 import { CellModel, ToolData } from './create_assignment_model';
 import { TYPE_HELP, TYPE_LABELS } from './badge';
 import { suggestId } from './ids';
+import { DEFAULT_TESTS, joinQuestion, splitQuestion } from './question';
 import { idCells } from './lint_model';
 import { ITemplateCell, QuestionKind, questionTemplate, wrapHiddenTests, wrapSolution } from './snippets';
 
@@ -23,6 +24,7 @@ export const commandIDs = {
 /** Commands that set the nbgrader type of the active cell. */
 const typeCommandIDs: { [type: string]: string } = {
   '': 'nbgrader:set-type-none',
+  question: 'nbgrader:set-type-question',
   solution: 'nbgrader:set-type-solution',
   tests: 'nbgrader:set-type-tests',
   manual: 'nbgrader:set-type-manual',
@@ -39,6 +41,10 @@ function language(panel: NotebookPanel): string | null {
 
 /** Set the nbgrader type of a cell, keeping its ID and points when it has them. */
 function setType(panel: NotebookPanel, cell: ICellModel, type: ToolData['type'], points: number): void {
+  if (type === 'question' && cell.type === 'code' && splitQuestion(cell.sharedModel.getSource()) === null) {
+    // the answer and its tests are one cell: it needs a tests part
+    cell.sharedModel.setSource(joinQuestion(cell.sharedModel.getSource(), DEFAULT_TESTS, language(panel)));
+  }
   const old = CellModel.getNbgraderData(cell);
   const data = new ToolData();
   data.type = type;
@@ -196,7 +202,7 @@ export const createAssignmentCommands: JupyterFrontEndPlugin<void> = {
     });
 
     for (const type of Object.keys(typeCommandIDs)) {
-      const cellTypeAllowed = (cellType: string) => !(cellType !== 'code' && (type === 'solution' || type === 'tests'));
+      const cellTypeAllowed = (cellType: string) => !(cellType !== 'code' && (type === 'solution' || type === 'tests' || type === 'question'));
       commands.addCommand(typeCommandIDs[type], {
         label: type === '' ? 'Set Cell Type: Not Graded' : `Set Cell Type: ${TYPE_LABELS[type]}`,
         caption: TYPE_HELP[type],

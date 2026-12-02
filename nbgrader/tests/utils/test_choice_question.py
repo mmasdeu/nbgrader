@@ -11,12 +11,10 @@ from ..apps.test_choice_question_autograde import ANSWER, TESTS
 
 
 def _notebook():
-    answer = new_code_cell(ANSWER, metadata={"nbgrader": {
-        "schema_version": 3, "grade_id": "q1-answer", "solution": True, "grade": False, "locked": False}})
-    tests = new_code_cell(TESTS, metadata={"nbgrader": {
-        "schema_version": 3, "grade_id": "q1-tests", "solution": False, "grade": True,
-        "locked": True, "points": 3}})
-    return new_notebook(cells=[answer, tests])
+    """The instructor's notebook: one cell with the answer and the tests."""
+    cell = new_code_cell(ANSWER + "\n\n### AUTOGRADER TESTS\n" + TESTS, metadata={"nbgrader": {
+        "schema_version": 3, "grade_id": "q1", "solution": True, "grade": True, "locked": False, "points": 3}})
+    return new_notebook(cells=[cell])
 
 
 def _run(sources, student_answer=None):
@@ -46,12 +44,13 @@ def test_a_question_that_looks_like_options():
 
 
 def test_instructor_version_passes():
-    nb = _notebook()
-    assert _run([c.source for c in nb.cells]) == []
+    # the instructor's solution passes the visible and the hidden tests
+    assert _run([ANSWER, TESTS]) == []
 
 
 def test_student_version_hides_the_answer_and_the_penalty():
     nb = student_version(_notebook())
+    assert len(nb.cells) == 2       # one cell for the instructor, two for the students
     answer, tests = nb.cells
     assert 'answer = "C"' not in answer.source
     assert "A) Paris" in answer.source and "D) Berlin" in answer.source
@@ -62,7 +61,7 @@ def test_student_version_hides_the_answer_and_the_penalty():
 
 def test_student_answers():
     sources = [c.source for c in student_version(_notebook()).cells]
-    hidden = [_notebook().cells[1].source]
+    hidden = [TESTS]
     # nothing chosen: the stub raises
     with pytest.raises(NotImplementedError):
         _run(sources)

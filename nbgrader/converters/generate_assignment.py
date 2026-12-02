@@ -7,6 +7,7 @@ from traitlets import List, Bool, default
 from ..api import Gradebook, MissingEntry
 from .base import BaseConverter, NbGraderException
 from ..preprocessors import (
+    SplitCells,
     IncludeHeaderFooter,
     InstantiateTests,
     ClearSolutions,
@@ -57,6 +58,7 @@ class GenerateAssignment(BaseConverter):
         return self.coursedir.release_directory
 
     preprocessors = List([
+        SplitCells,
         IncludeHeaderFooter,
         InstantiateTests,
         LockCells,
@@ -70,6 +72,7 @@ class GenerateAssignment(BaseConverter):
         ComputeChecksums,
         CheckCellMetadata,
     ]).tag(config=True)
+    # NB: SplitCells must come first: it turns a cell with an answer and its tests into two cells.
     # NB: ClearHiddenTests must come after ComputeChecksums and SaveCells.
     # ComputerChecksums must come again after ClearHiddenTests.
 

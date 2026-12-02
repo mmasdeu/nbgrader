@@ -24,7 +24,7 @@ export interface IEditResult {
 }
 
 /** The types that only make sense for code cells. */
-export const CODE_ONLY_TYPES: CellType[] = ['solution', 'tests'];
+export const CODE_ONLY_TYPES: CellType[] = ['question', 'solution', 'tests'];
 
 /**
  * Compute the settings of a cell after the user changed its type, ID or

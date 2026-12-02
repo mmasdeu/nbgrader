@@ -35,14 +35,11 @@ TESTS = (
     '### END HIDDEN TESTS')
 
 
-def _cells():
-    answer = new_code_cell(ANSWER, metadata={"nbgrader": {
-        "schema_version": 3, "grade_id": "q1-answer", "solution": True, "grade": False, "locked": False}})
-    tests = new_code_cell(TESTS, metadata={
-        "nbgrader": {"schema_version": 3, "grade_id": "q1-tests", "solution": False, "grade": True,
-                     "locked": True, "points": 3},
-        "jupyter": {"source_hidden": True}})
-    return [answer, tests]
+def _cell():
+    """The cell of the instructor: the answer and the tests, split by one line (see
+    nbgrader/preprocessors/splitcells.py); it is split in two for the students."""
+    return new_code_cell(ANSWER + "\n\n### AUTOGRADER TESTS\n" + TESTS, metadata={"nbgrader": {
+        "schema_version": 3, "grade_id": "q1", "solution": True, "grade": True, "locked": False, "points": 3}})
 
 
 class TestChoiceQuestionAutograde(BaseTestApp):
@@ -54,13 +51,17 @@ class TestChoiceQuestionAutograde(BaseTestApp):
         for name in students:
             run_nbgrader(["db", "student", "add", name, "--db", db])
 
-        source = new_notebook(cells=[new_markdown_cell("intro")] + _cells())
+        source = new_notebook(cells=[new_markdown_cell("intro"), _cell()])
         source.metadata["kernelspec"] = {"name": "python3", "language": "python", "display_name": "Python 3"}
         os.makedirs(join(course_dir, "source", "ps1"))
         nbformat.write(source, join(course_dir, "source", "ps1", "p1.ipynb"))
         run_nbgrader(["generate_assignment", "ps1", "--db", db])
 
         released = nbformat.read(join(course_dir, "release", "ps1", "p1.ipynb"), 4)
+        # one cell for the instructor, two for the students: the answer, and the tests
+        assert [c.cell_type for c in released.cells] == ["markdown", "code", "code"]
+        assert released.cells[1].metadata.nbgrader.grade_id == "q1" and released.cells[1].metadata.nbgrader.solution
+        assert released.cells[2].metadata.nbgrader.grade_id == "q1-tests" and released.cells[2].metadata.nbgrader.grade
         student_answer = released.cells[1].source
         # the correct option and the penalty are not in what the students get
         assert 'answer = "C"' not in student_answer

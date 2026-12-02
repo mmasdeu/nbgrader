@@ -5,7 +5,6 @@ import { Widget } from '@lumino/widgets';
 
 import { CellModel } from './create_assignment_model';
 import {
-  findChoiceTests,
   IChoiceTests,
   LETTERS,
   parseChoice,
@@ -92,14 +91,12 @@ export class ChoiceBoxes implements IDisposable {
     if (this._disposed || panel.isDisposed || !panel.model) {
       return;
     }
-    const cells = Array.from(panel.model.cells);
-    const sources = cells.map(cell => ({ cellType: cell.type as string, source: cell.sharedModel.getSource() }));
     let retry = false;
-    panel.content.widgets.forEach((widget, index) => {
+    panel.content.widgets.forEach(widget => {
       const node = widget.node;
       const model = widget.model;
-      const parsed = model.type === 'code' ? parseQuestion(sources[index]?.source ?? '') : null;
-      if (parsed === null) {
+      const source = model.type === 'code' ? model.sharedModel.getSource() : '';
+      if (parseQuestion(source) === null) {
         this._remove(node);
         return;
       }
@@ -109,10 +106,11 @@ export class ChoiceBoxes implements IDisposable {
         retry = true;
         return;
       }
-      const testsIndex = findChoiceTests(sources, index);
-      const tests = testsIndex === null ? null : parseTests(sources[testsIndex].source);
-      const worth = testsIndex === null ? null : CellModel.getNbgraderData(cells[testsIndex])?.getPoints() ?? null;
-      this._render(node, area, model, sources[index].source, tests, worth);
+      // the instructor's cell holds the tests (and the points) too
+      const tests = parseTests(source);
+      const data = CellModel.getNbgraderData(model);
+      const worth = tests !== null && data?.isGradable() ? data.getPoints() : null;
+      this._render(node, area, model, source, tests, worth);
     });
     if (retry && this._retries++ < 20) {
       this.schedule();

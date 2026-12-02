@@ -177,7 +177,7 @@ namespace Private {
 
 namespace PrivateToolData {
   export function getGrade(data: ToolData): boolean {
-    return data.type === 'manual' || data.type === 'tests';
+    return data.type === 'manual' || data.type === 'tests' || data.type === 'question';
   }
 
   export function getGradeId(data: ToolData): string {
@@ -207,7 +207,7 @@ namespace PrivateToolData {
   }
 
   export function getSolution(data: ToolData): boolean {
-    return data.type === 'manual' || data.type === 'solution';
+    return data.type === 'manual' || data.type === 'solution' || data.type === 'question';
   }
 
   export function getTask(data: ToolData): boolean {
@@ -347,4 +347,4 @@ export class ToolData {
 }
 
 export type CellType = '' | 'manual' | 'task' | 'solution' | 'tests' |
-    'readonly';
+    'readonly' | 'question';

@@ -12,6 +12,7 @@ from traitlets.config import Configurable
 from typing import Any, Dict
 
 from .preprocessors import (
+    SplitCells,
     LockCells,
     ClearSolutions,
     ClearOutput,
@@ -22,6 +23,7 @@ from .preprocessors import (
 #: The preprocessors of ``generate_assignment`` that do not need the gradebook,
 #: in the same order.
 PREVIEW_PREPROCESSORS = [
+    SplitCells,
     LockCells,
     ClearSolutions,
     ClearOutput,

@@ -1,9 +1,11 @@
 import { CellType, NbgraderMetadata } from './create_assignment_model';
 import * as nbformat from '@jupyterlab/nbformat';
 
-import { defaultPenalty, IChoice, IChoiceTests, parseChoice } from './choice';
+import { defaultPenalty, IChoice, parseChoice, parseTests } from './choice';
+import { hasTests } from './question';
 
 export const TYPE_LABELS: { [type: string]: string } = {
+  question: 'Autograded question',
   manual: 'Manually graded answer',
   task: 'Manually graded task',
   solution: 'Autograded answer',
@@ -16,6 +18,10 @@ export const TYPE_LABELS: { [type: string]: string } = {
  */
 export const TYPE_HELP: { [type: string]: string } = {
   '': 'An ordinary cell: students can edit it, and it is not graded.',
+  question:
+    'The answer and its tests in one cell: write the answer (with its solution region), then a ' +
+    '"### AUTOGRADER TESTS" line, then the tests. Students get two cells, the answer and the tests, ' +
+    'and the question is worth the points.',
   manual:
     'Written answer, graded by hand: students edit it, and you give it points in the formgrader.',
   task:
@@ -36,6 +42,7 @@ export type PopupType = CellType | 'choice';
  */
 export const POPUP_LABELS: { [type: string]: string } = {
   '': 'Not graded',
+  question: 'Autograded question (answer and tests)',
   solution: 'Autograded answer',
   choice: 'Multiple choice question',
   tests: 'Autograded tests',
@@ -44,9 +51,10 @@ export const POPUP_LABELS: { [type: string]: string } = {
 };
 
 export const TYPE_HELP_CHOICE =
-  'The students choose one option by setting `answer` to its letter in the answer cell; ' +
-  'a tests cell after it, worth the points, checks it (a wrong answer can cost part of the points). ' +
-  'The question is written in Markdown in the cell. Choosing this type replaces the content of the cell.';
+  'The students choose one option, which sets `answer` to its letter in their answer cell; ' +
+  'the tests, worth the points, check it (a wrong answer can cost part of the points). ' +
+  'The question is written in Markdown in the cell, which is split into two for the students. ' +
+  'Choosing this type replaces the content of the cell.';
 
 /**
  * What a cell's badge shows.
@@ -56,6 +64,23 @@ export interface IBadge {
   type: PopupType;
   /** The text of the badge. */
   text: string;
+}
+
+/**
+ * A code cell that is both a solution and a grade cell and has the line that
+ * separates the answer from the tests is a question in a single cell
+ * ('question'), and it is a multiple choice question ('choice') if it is
+ * written as one; any other cell is not (null).
+ */
+export function questionKind(
+  type: CellType,
+  cellType: nbformat.CellType,
+  source?: string
+): 'question' | 'choice' | null {
+  if (type !== 'manual' || cellType !== 'code' || source === undefined || !hasTests(source)) {
+    return null;
+  }
+  return parseChoice(source) !== null ? 'choice' : 'question';
 }
 
 /**
@@ -74,8 +99,8 @@ export function describeBadge(
   if (type === '') {
     return null;
   }
-  const choice = type === 'solution' && source !== undefined && parseChoice(source) !== null;
-  const parts = [choice ? POPUP_LABELS.choice : TYPE_LABELS[type]];
+  const kind = questionKind(type, cellType, source);
+  const parts = [kind === 'choice' ? POPUP_LABELS.choice : TYPE_LABELS[kind ?? type]];
   // the points are shown large in the margin of the cell, not in the badge
   const id = data.getGradeId();
   if (id) {
@@ -85,7 +110,7 @@ export function describeBadge(
   if (data.isLocked()) {
     text += ' 🔒';
   }
-  return { type: choice ? 'choice' : type, text };
+  return { type: kind ?? type, text };
 }
 
 /**
@@ -103,15 +128,17 @@ export interface IPointsBreakdown {
  * manually graded answers and tasks.
  */
 export function pointsBreakdown(
-  cells: { data: NbgraderMetadata | null; cellType: nbformat.CellType }[]
+  cells: { data: NbgraderMetadata | null; cellType: nbformat.CellType; source?: string }[]
 ): IPointsBreakdown {
   const result: IPointsBreakdown = { autograded: 0, manual: 0, tasks: 0, total: 0 };
-  for (const { data, cellType } of cells) {
+  for (const { data, cellType, source } of cells) {
     if (data === null || !data.isGradable()) {
       continue;
     }
     const points = data.getPoints();
-    switch (data.getType(cellType)) {
+    const type = data.getType(cellType);
+    // a question in a single cell is autograded, whatever it looks like to nbgrader (solution + grade)
+    switch (questionKind(type, cellType, source) ? 'tests' : type) {
       case 'tests':
         result.autograded += points;
         break;
@@ -162,14 +189,12 @@ export interface IBadgePopup {
  * ordinary cells, no ID or points), so that the popup can make it one.
  *
  * @param source The text of the cell, to recognise a multiple choice question.
- * @param choiceTests The tests cell of a multiple choice question: its points and checks.
  */
 export function describePopup(
   data: NbgraderMetadata | null,
   cellType: nbformat.CellType,
   issues: string[] = [],
-  source?: string,
-  choiceTests?: { points: number; tests: IChoiceTests | null }
+  source?: string
 ): IBadgePopup {
   const type = data === null ? '' : data.getType(cellType);
   if (data === null || type === '') {
@@ -181,9 +206,10 @@ export function describePopup(
       issues
     };
   }
-  const choice = type === 'solution' && source !== undefined ? parseChoice(source) : null;
-  if (choice !== null) {
-    const penalty = choiceTests?.tests?.penalty ?? defaultPenalty(choice.options.length);
+  const kind = questionKind(type, cellType, source);
+  const choice = kind === 'choice' && source !== undefined ? parseChoice(source) : null;
+  if (choice !== null && source !== undefined) {
+    const penalty = parseTests(source)?.penalty ?? defaultPenalty(choice.options.length);
     return {
       type: 'choice',
       title: POPUP_LABELS.choice,
@@ -191,7 +217,7 @@ export function describePopup(
       rows: [
         { label: 'Type', value: POPUP_LABELS.choice },
         { label: 'ID', value: data.getGradeId() || '(none)' },
-        { label: 'Points', value: `${choiceTests?.points ?? 1}` },
+        { label: 'Points', value: `${data.getPoints()}` },
         { label: 'Students', value: 'can edit this cell' }
       ],
       issues,
@@ -199,7 +225,8 @@ export function describePopup(
       penalty
     };
   }
-  const rows = [{ label: 'Type', value: TYPE_LABELS[type] }];
+  const shown = kind ?? type;
+  const rows = [{ label: 'Type', value: TYPE_LABELS[shown] }];
   rows.push({ label: 'ID', value: data.getGradeId() || '(none)' });
   if (data.isGradable()) {
     const points = data.getPoints();
@@ -209,5 +236,5 @@ export function describePopup(
     label: 'Students',
     value: data.isLocked() ? 'cannot edit this cell 🔒' : 'can edit this cell'
   });
-  return { type, title: TYPE_LABELS[type], help: TYPE_HELP[type], rows, issues };
+  return { type: shown, title: TYPE_LABELS[shown], help: TYPE_HELP[shown], rows, issues };
 }

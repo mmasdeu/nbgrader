@@ -17,12 +17,10 @@ import {
   TYPE_HELP_CHOICE
 } from './badge';
 import {
-  choiceAnswerSource,
-  choiceTestSource,
+  choiceCellSource,
   cleanOptions,
   DEFAULT_OPTIONS,
   defaultPenalty,
-  findChoiceTests,
   LETTERS,
   MIN_OPTIONS,
   parseChoice,
@@ -30,6 +28,7 @@ import {
 } from './choice';
 import { CellModel, CellType } from './create_assignment_model';
 import { applyEdit, CODE_ONLY_TYPES } from './edit';
+import { DEFAULT_TESTS, joinQuestion, splitQuestion } from './question';
 import { suggestId } from './ids';
 import { IIssue } from './lint';
 import { idCells, lintModel } from './lint_model';
@@ -228,21 +227,9 @@ export class CellBadges implements IDisposable {
         node.querySelector(`:scope > .${POINTS_CLASS}`)?.remove();
       }
       this._cells.set(node, widget.model);
-      const testsIndex = findChoiceTests(sources, index);
       this._popups.set(
         node,
-        describePopup(
-          data,
-          widget.model.type,
-          cellIssues.map(issue => issue.message),
-          source,
-          testsIndex === null
-            ? undefined
-            : {
-                points: CellModel.getNbgraderData(cells[testsIndex])?.getPoints() ?? 1,
-                tests: parseTests(sources[testsIndex].source)
-              }
-        )
+        describePopup(data, widget.model.type, cellIssues.map(issue => issue.message), source)
       );
       if (cellIssues.some(issue => issue.severity === 'error')) {
         node.dataset.nbgraderIssue = 'error';
@@ -277,7 +264,8 @@ export class CellBadges implements IDisposable {
     const points = pointsBreakdown(
       Array.from(this._panel.model.cells).map(cell => ({
         data: CellModel.getNbgraderData(cell),
-        cellType: cell.type
+        cellType: cell.type,
+        source: cell.sharedModel.getSource()
       }))
     );
     const errors = this._issues.filter(issue => issue.severity === 'error').length;
@@ -455,7 +443,7 @@ export class CellBadges implements IDisposable {
 
     const type = document.createElement('select');
     const kernel = (this._panel.model?.getMetadata('kernelspec') as any)?.language as string | undefined;
-    for (const value of ['', 'solution', 'choice', 'tests', 'manual', 'readonly']) {
+    for (const value of ['', 'question', 'solution', 'choice', 'tests', 'manual', 'readonly']) {
       const option = document.createElement('option');
       option.value = value;
       option.textContent = POPUP_LABELS[value];
@@ -534,25 +522,17 @@ export class CellBadges implements IDisposable {
         this.refresh();
         return;
       }
-      const cells = idCells(model.cells);
-      const index = Array.from(model.cells).indexOf(cell);
       // tasks are markdown cells
       const effective = (type.value === 'manual' && mode.value === 'own' && cell.type === 'markdown'
         ? 'task'
         : type.value) as CellType;
-      const result = applyEdit(
-        CellModel.getNbgraderData(cell),
-        cell.type,
-        { type: effective, id: id.value, points: points.value },
-        kind => suggestId(cells, index, kind)
-      );
+      const result = this._setType(cell, effective, id.value, points.value);
       if (result.invalidPoints) {
         // show the points the cell kept (the field has focus, so the refresh would leave it alone)
-        points.value = String(result.data?.getPoints() ?? '');
+        points.value = String(CellModel.getNbgraderData(cell)?.getPoints() ?? '');
         points.classList.add('nbgrader-mod-invalid');
         window.setTimeout(() => points.classList.remove('nbgrader-mod-invalid'), 1500);
       }
-      CellModel.setNbgraderData(result.data, cell);
       // show the result at once (the notebook's own update comes a little later)
       this.refresh();
     };
@@ -582,10 +562,9 @@ export class CellBadges implements IDisposable {
   }
 
   /**
-   * Make the cell the answer cell of a multiple choice question, and write the
-   * question (text, options, correct option and penalty) in it and in the tests
-   * cell after it, which is created (collapsed) if there is none. What is not
-   * given is kept.
+   * Make the cell a multiple choice question, and write it (text, options, correct
+   * option and penalty) in the cell, which holds the answer and its tests. What is
+   * not given is kept.
    *
    * @returns The fields that were not valid: the previous values are kept.
    */
@@ -601,12 +580,10 @@ export class CellBadges implements IDisposable {
     }
   ): string[] {
     const model = this._panel.model!;
-    const cells = Array.from(model.cells);
-    const index = cells.indexOf(cell);
-    const previous = parseChoice(cell.sharedModel.getSource());
-    const sources = cells.map(c => ({ cellType: c.type as string, source: c.sharedModel.getSource() }));
-    const testsIndex = findChoiceTests(sources, index);
-    const previousTests = testsIndex === null ? null : parseTests(sources[testsIndex].source);
+    const index = Array.from(model.cells).indexOf(cell);
+    const source = cell.sharedModel.getSource();
+    const previous = parseChoice(source);
+    const previousTests = previous === null ? null : parseTests(source);
     const invalid: string[] = [];
 
     // the options: at least two (keep what the question had, or start with defaults)
@@ -636,55 +613,48 @@ export class CellBadges implements IDisposable {
       }
     }
 
-    // the answer cell: an autograded answer
-    const suggest = (offset: number, taken: string[] = []) => (kind: CellType) => {
-      const simulated = idCells(model.cells);
-      if (offset > 0) {
-        simulated.splice(index + offset, 0, { cellType: 'code', source: '', gradeId: null });
-      }
-      return suggestId(simulated, index + offset, kind, taken);
-    };
-    const answer = applyEdit(
+    // an autograded question: answer and tests in one cell
+    const cells = idCells(model.cells);
+    const result = applyEdit(
       CellModel.getNbgraderData(cell),
       'code',
-      { type: 'solution', id: input.id ?? '', points: '' },
-      suggest(0)
+      { type: 'question', id: input.id ?? '', points: input.points ?? '' },
+      kind => suggestId(cells, index, kind)
     );
-    CellModel.setNbgraderData(answer.data, cell);
-    const answerSource = choiceAnswerSource(options, correct, question);
-    if (cell.sharedModel.getSource() !== answerSource) {
-      cell.sharedModel.setSource(answerSource);
-    }
-
-    // the tests cell that checks it, worth the points
-    const testsSource = choiceTestSource(options.length, correct, penalty);
-    if (testsIndex !== null) {
-      const tests = cells[testsIndex];
-      const result = applyEdit(
-        CellModel.getNbgraderData(tests),
-        'code',
-        { type: 'tests', id: '', points: input.points ?? '' },
-        suggest(1)
-      );
-      CellModel.setNbgraderData(result.data, tests);
-      if (tests.sharedModel.getSource() !== testsSource) {
-        tests.sharedModel.setSource(testsSource);
-      }
-    } else {
-      const result = applyEdit(
-        null,
-        'code',
-        { type: 'tests', id: '', points: input.points ?? '' },
-        suggest(1, [answer.data?.getGradeId() ?? ''])
-      );
-      model.sharedModel.insertCell(index + 1, {
-        cell_type: 'code',
-        source: testsSource,
-        // nothing for the instructor to edit by hand: collapsed
-        metadata: { nbgrader: result.data!.toJson(), jupyter: { source_hidden: true } }
-      } as any);
+    CellModel.setNbgraderData(result.data, cell);
+    const written = choiceCellSource(options, correct, question, penalty);
+    if (source !== written) {
+      cell.sharedModel.setSource(written);
     }
     return invalid;
+  }
+
+  /**
+   * Give a cell the type chosen in the popup, adapting its text: a question has
+   * the answer and the tests in one cell, so becoming one gives the cell a (default)
+   * tests part, and leaving it keeps the part that the new type needs.
+   */
+  private _setType(cell: ICellModel, type: CellType, id: string, points: string): { invalidPoints: boolean } {
+    const model = this._panel.model!;
+    const cells = idCells(model.cells);
+    const index = Array.from(model.cells).indexOf(cell);
+    const source = cell.sharedModel.getSource();
+    const parts = splitQuestion(source);
+    if (type === 'question' && parts === null) {
+      const language = (model.getMetadata('kernelspec') as any)?.language as string | undefined;
+      cell.sharedModel.setSource(joinQuestion(source, DEFAULT_TESTS, language));
+    } else if (type !== 'question' && parts !== null && cell.type === 'code') {
+      // the tests are the cell if it becomes a tests cell, and are dropped otherwise
+      cell.sharedModel.setSource(type === 'tests' ? parts.tests : parts.answer);
+    }
+    const result = applyEdit(
+      CellModel.getNbgraderData(cell),
+      cell.type,
+      { type, id, points },
+      kind => suggestId(cells, index, kind)
+    );
+    CellModel.setNbgraderData(result.data, cell);
+    return { invalidPoints: result.invalidPoints };
   }
 
   /** Show the current settings in the form (without disturbing what is being typed). */

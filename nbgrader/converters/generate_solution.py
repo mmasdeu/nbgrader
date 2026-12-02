@@ -7,6 +7,7 @@ from traitlets import List, Bool, default
 from ..api import Gradebook, MissingEntry
 from .base import BaseConverter, NbGraderException
 from ..preprocessors import (
+    SplitCells,
     IncludeHeaderFooter,
     LockCells,
     SaveCells,
@@ -44,6 +45,7 @@ class GenerateSolution(BaseConverter):
         return self.coursedir.solution_directory
 
     preprocessors = List([
+        SplitCells,
         IncludeHeaderFooter,
         LockCells,
         ClearOutput,

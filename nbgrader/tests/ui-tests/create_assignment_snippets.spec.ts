@@ -46,15 +46,15 @@ test.describe('snippets', () => {
   });
 
   test('the templates pass the cell checks', () => {
-    for (const kind of ['autograded', 'written', 'task'] as const) {
+    for (const kind of ['autograded', 'written', 'task', 'choice'] as const) {
       const cells = questionTemplate(kind, 3, 'python').map((t, i) => ({
         cellType: t.cellType,
         source: t.source,
         nbgrader: t.nbgraderType
           ? {
               grade_id: `q3-${i}`,
-              grade: t.nbgraderType === 'tests' || t.nbgraderType === 'manual',
-              solution: t.nbgraderType === 'solution' || t.nbgraderType === 'manual',
+              grade: t.nbgraderType === 'tests' || t.nbgraderType === 'manual' || t.nbgraderType === 'question',
+              solution: t.nbgraderType === 'solution' || t.nbgraderType === 'manual' || t.nbgraderType === 'question',
               task: t.nbgraderType === 'task',
               points: t.points
             }
@@ -64,11 +64,13 @@ test.describe('snippets', () => {
     }
   });
 
-  test('the autograded template has a prompt, an answer and tests', () => {
+  test('the autograded template has a prompt and a cell with the answer and the tests', () => {
     const cells = questionTemplate('autograded', 2, 'python');
-    expect(cells.map(c => c.nbgraderType)).toEqual([undefined, 'solution', 'tests']);
+    expect(cells.map(c => c.nbgraderType)).toEqual([undefined, 'question']);
     expect(cells[0].source).toContain('Question 2');
     expect(cells[1].source).toContain('BEGIN SOLUTION');
+    expect(cells[1].source).toContain('\n### AUTOGRADER TESTS\n');
+    expect(cells[1].points).toBe(1);
   });
 
   test('Markdown cells get delimiters that are not shown when rendered', () => {

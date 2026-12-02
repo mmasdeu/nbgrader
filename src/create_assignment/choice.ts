@@ -1,15 +1,13 @@
 /**
  * Multiple choice questions.
  *
- * nbgrader has no multiple choice cells, so a question is made of the cells it
- * already knows: an autograded answer cell, which also holds the question (as
- * Markdown in comments) and the options, and in which the student sets `answer`
- * to the letter of the chosen option, and an autograded tests cell after it that
- * checks the letter (nbgrader needs a locked cell to grade, so that cell cannot
- * be merged with the answer cell; it is generated and collapsed). Nothing is stored in the metadata: the cells are
- * recognised, and the question read back, from their text. That also keeps the
- * correct answer out of the notebook the students get, since it is only in the
- * solution region and the hidden tests.
+ * nbgrader has no multiple choice cells, so a question is a cell of the kind
+ * that holds an answer and its tests (see question.ts), written for you by the
+ * popup. It also holds the question (as Markdown in comments) and the options,
+ * and the student sets `answer` to the letter of the chosen option. Nothing is
+ * stored in the metadata: the cell is recognised, and the question read back,
+ * from its text. That also keeps the correct answer out of the notebook the
+ * students get, since it is only in the solution region and the hidden tests.
  *
  *     # Multiple choice question: ...
  *     # The question, in **Markdown**.
@@ -20,17 +18,21 @@
  *     answer = "B"
  *     ### END SOLUTION
  *
+ *     ### AUTOGRADER TESTS
  *     assert answer in ("A", "B"), "Set answer to one of: A, B"
  *     ### BEGIN HIDDEN TESTS
  *     if answer != "B":
  *         display({"application/vnd.nbgrader.score+json": {"fraction": -1.0}}, raw=True)
  *     ### END HIDDEN TESTS
  *
- * A wrong answer gets a negative score, a fraction of the points of the question
- * (by default 1 / (number of options - 1), so that guessing is worth nothing on
- * average); an answer that is not given, or is not an option, gets 0. Without
- * penalty the hidden test is `assert answer == "B"`.
+ * The students get the first part as their answer cell and the second as the
+ * tests cell. A wrong answer gets a negative score, a fraction of the points of
+ * the question (by default 1 / (number of options - 1), so that guessing is
+ * worth nothing on average); an answer that is not given, or is not an option,
+ * gets 0. Without penalty the hidden test is `assert answer == "B"`.
  */
+
+import { joinQuestion, splitQuestion } from './question';
 
 /** The letters of the options. */
 export const LETTERS = 'ABCDEFGHIJ';
@@ -94,7 +96,7 @@ function head(options: string[], question: string): string[] {
   return lines;
 }
 
-/** The source of the answer cell. */
+/** The source of the answer cell (what the students get). */
 export function choiceAnswerSource(options: string[], correct: number, question = ''): string {
   return [
     ...head(options, question),
@@ -213,13 +215,17 @@ export function parseChoice(source: string): IChoice | null {
   return index < parsed.options.length ? { ...parsed, correct: index } : null;
 }
 
-/** Read the checks of the tests cell of a question, or null if it is not one. */
+/**
+ * Read the checks of the tests of a question, from the source of its cell (or of
+ * the tests alone), or null if the cell is not one.
+ */
 export function parseTests(source: string): IChoiceTests | null {
-  const count = /^assert answer in \(((?:"[A-J]"(?:, )?)+)\)/.exec(source);
+  const tests = splitQuestion(source)?.tests ?? source;
+  const count = /^assert answer in \(((?:"[A-J]"(?:, )?)+)\)/m.exec(tests);
   if (!count) {
     return null;
   }
-  const hidden = source.split('### BEGIN HIDDEN TESTS')[1];
+  const hidden = tests.split('### BEGIN HIDDEN TESTS')[1];
   if (hidden === undefined) {
     return null;
   }
@@ -232,19 +238,18 @@ export function parseTests(source: string): IChoiceTests | null {
   return right ? { count: n, correct: LETTERS.indexOf(right[1]), penalty: 0 } : null;
 }
 
-/** Is this the tests cell of a multiple choice question? */
-export function isChoiceTests(source: string): boolean {
-  return parseTests(source) !== null;
-}
-
 /**
- * The index of the tests cell of the multiple choice question whose answer
- * cell is at `index`: the cell right after it, if it is one, or null.
+ * The source of the cell of a question, for the instructor: the answer cell
+ * and the tests.
  */
-export function findChoiceTests(
-  cells: { cellType: string; source: string }[],
-  index: number
-): number | null {
-  const next = cells[index + 1];
-  return next && next.cellType === 'code' && isChoiceTests(next.source) ? index + 1 : null;
+export function choiceCellSource(
+  options: string[],
+  correct: number,
+  question = '',
+  penalty = defaultPenalty(options.length)
+): string {
+  return joinQuestion(
+    choiceAnswerSource(options, correct, question),
+    choiceTestSource(options.length, correct, penalty)
+  );
 }
