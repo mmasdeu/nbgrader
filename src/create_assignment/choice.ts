@@ -34,6 +34,15 @@
 
 import { joinQuestion, splitQuestion } from './question';
 
+/**
+ * The kernel languages in which a question can be written: the cells are Python
+ * (`answer = None`, `display(...)`), and SageMath is Python too. A notebook
+ * without a kernel language is taken to be Python.
+ */
+export function choiceSupported(language: string | null | undefined): boolean {
+  return !language || /^(python|sage)/i.test(language);
+}
+
 /** The letters of the options. */
 export const LETTERS = 'ABCDEFGHIJ';
 export const MAX_OPTIONS = LETTERS.length;

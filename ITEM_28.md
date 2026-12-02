@@ -79,7 +79,8 @@ was checked in the real Lab with the instructor's notebook and its Student view 
 
 ## Limits
 
-- Python only (the cells are Python): the option is disabled for other kernels.
+- Python and Sage only (the cells are Python, and SageMath is Python too): the option is disabled for
+  other kernels (`choiceSupported`). It was Python only at first; Sage was added afterwards (see below).
 - One correct option, one point value for the question, all or nothing.
 - Changing the type of an answer cell to another type does not remove its tests cell, and editing
   the text of the cells by hand can stop them being recognised (the cell is then an ordinary
@@ -110,3 +111,11 @@ was checked in the real Lab with the instructor's notebook and its Student view 
   delete the cell; as an instructor, clicking A changes the solution region and the hidden test.
 - `create_assignment.spec.ts` (galata) has new tests for the task choice and the question; **not
   run** (needs the galata server).
+
+## Sage
+
+The type is enabled for notebooks with the `sage` kernel language as well as `python`. The cells need
+nothing else: `answer = None` is Python, `display` is a built-in of the IPython kernel that Sage runs on,
+and `ClearSolutions.code_stub` has a stub for `sage` (item 31). Checked with a real SageMath 10.9 kernel:
+a question went through `generate_assignment` and `autograde` with the four kinds of answer (right 3, wrong
+-1, invalid 0, blank 0), as with Python.

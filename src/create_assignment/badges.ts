@@ -18,6 +18,7 @@ import {
 } from './badge';
 import {
   choiceCellSource,
+  choiceSupported,
   cleanOptions,
   DEFAULT_OPTIONS,
   defaultPenalty,
@@ -451,9 +452,9 @@ export class CellBadges implements IDisposable {
       if (cell.type !== 'code' && (CODE_ONLY_TYPES as string[]).includes(value) || cell.type !== 'code' && value === 'choice') {
         option.disabled = true;
         option.textContent += ' (code cells only)';
-      } else if (value === 'choice' && kernel && !/python/i.test(kernel)) {
+      } else if (value === 'choice' && !choiceSupported(kernel)) {
         option.disabled = true;
-        option.textContent += ' (Python only)';
+        option.textContent += ' (Python or Sage only)';
       }
       type.appendChild(option);
     }

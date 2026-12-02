@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import {
   choiceAnswerSource,
   choiceCellSource,
+  choiceSupported,
   choiceTestSource,
   cleanOptions,
   defaultPenalty,
@@ -132,5 +133,14 @@ test.describe('multiple choice questions', () => {
     expect(none).not.toContain('fraction');
     expect(parseTests(none)).toEqual({ count: 3, correct: 1, penalty: 0 });
     expect(parseTests('assert True')).toBeNull();
+  });
+
+  test('questions can be written in Python and in Sage', () => {
+    for (const language of ['python', 'Python', 'python3', 'sage', 'Sage', undefined, null, '']) {
+      expect(choiceSupported(language), String(language)).toBe(true);
+    }
+    for (const language of ['julia', 'R', 'octave', 'javascript']) {
+      expect(choiceSupported(language), language).toBe(false);
+    }
   });
 });
