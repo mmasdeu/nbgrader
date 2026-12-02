@@ -56,8 +56,8 @@ review.
 nbgrader reads what Moodle gives and writes what Moodle takes: `nbgrader moodle_collect` turns the zip of the
 submissions and the grading worksheet into `submitted/<NIU>/<assignment>/`, and `nbgrader moodle_export` writes the
 worksheet with the grades (after the late penalty) and a zip with the feedback, ready to upload. The formgrader has the
-same as buttons (*Moodle: download / import / export*), and `nbgrader moodle_init` sets up a course folder with the UAB
-configuration in one command. This replaces the scripts of [moodle_nbgrader](https://github.com/mmasdeu/moodle_nbgrader).
+same as buttons (*Moodle: download / import / export*, and *Autograde all* on the page of the submissions), so that the
+whole cycle is done in the browser; `nbgrader moodle_init` sets up a course folder with the UAB configuration in one command. This replaces the scripts of [moodle_nbgrader](https://github.com/mmasdeu/moodle_nbgrader).
 See [the guide](nbgrader/docs/source/user_guide/moodle.rst).
 
 ### Student assignment list extension for Jupyter notebooks
@@ -175,7 +175,9 @@ When students copy and paste cells, nbgrader no longer rejects the whole submiss
   penalty**, never below 0, in the worksheet, and zips the feedback in the folders Moodle wants.
 - The columns of the worksheet are recognised in Catalan, Spanish and English, and can be given.
 - In the formgrader, with `c.FormgradeExtension.moodle = True`: *Moodle: download* (the generated assignment),
-  *Moodle: import* (choose the zip and the worksheet) and *Moodle: export* (download the grades and the feedback).
+  *Moodle: import* (choose the zip and the worksheet) and *Moodle: export* (generates the feedback, and offers the grades and
+  the feedback for download). The page of the submissions has **Autograde all**, which autogrades the pending submissions
+  one after the other with the progress (the formgrader had only one icon for each student, or the command line).
 - A Catalan exam template (`exam_ca`: the instructor's original, in the single-cell format).
 
 ### Upgrading and compatibility

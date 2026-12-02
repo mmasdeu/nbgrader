@@ -222,6 +222,14 @@ class TestMoodleWorkflow(BaseTestApp):
         with open(join(course, "exports", "tasca.csv"), encoding="utf-8", newline="") as f:
             assert {r["Número ID"]: r["Qualificació"] for r in csv.DictReader(f)} == {"1111111": "10", "3333333": "0"}
 
+        # the formgrader generates the feedback itself before exporting, so that it is that of the final grades
+        assert not os.path.exists(join(course, "feedback", "1111111"))
+        result = api.moodle_export("tasca", generate_feedback=True)
+        assert result["success"], result.get("error")
+        with zipfile.ZipFile(join(course, "exports", "tasca_feedback.zip")) as z:
+            assert sorted(z.namelist()) == [
+                "Anna Puig_1001_assignsubmission_file_/p1.html", "Carla Vidal_1003_assignsubmission_file_/p1.html"]
+
         # without the files, the error is explained and nothing is raised
         os.remove(join(course, "imports", "tasca.zip"))
         result = api.moodle_collect("tasca")

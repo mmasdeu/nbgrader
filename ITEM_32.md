@@ -57,6 +57,24 @@ All in this fork, in the package `nbgrader/moodle/`; the old repository is now a
    Endpoints under `/formgrader/api/moodle/<assignment>/` (`release`, `import`, `export`, `download/grades|feedback`); the
    assignment name must be a name (not a path) and the feature must be enabled.
 
+## Afterwards: the whole cycle in the browser
+
+The first version of step 4 left a gap: the formgrader had **no way of autograding all the submissions** (its page said
+to use a terminal), so the cycle was not in the browser. Fixed:
+
+- The page of the submissions has **Autograde all (N)**: it autogrades the submissions that are not autograded yet, one
+  request at a time (the server answers in between and nothing times out), showing "Autograding 3 of 90: 1111111...", and
+  at the end a summary with the students whose autograding failed and the last line of the error.
+- **Moodle: export** generates the feedback first (`NbGraderAPI.moodle_export(generate_feedback=True)`), so that the zip is
+  that of the final grades and there is no separate step; the command line is unchanged.
+- The guides of `moodle_init` and of `moodle_nbgrader` say so.
+
+What still needs something outside the formgrader: the **setup of the course** (`nbgrader moodle_init`, a command; it can
+be typed in the terminal of JupyterLab, which is in the browser), and the **move of the files between the page of Moodle
+and the formgrader** (the browser saves the downloads, and the import dialog asks for them). Removing that would need
+Moodle's web services (a token for the instructor), which I have not investigated and which the Campus Virtual may not
+allow.
+
 ## Tests
 
 - `nbgrader/tests/apps/test_moodle.py` (46): a synthetic Catalan worksheet and zip (five participants: on time, a day late,

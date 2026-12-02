@@ -4,7 +4,8 @@ Working with Moodle (the Campus Virtual of the UAB)
 Moodle collects the work of the students and nbgrader grades it. Moodle has no way of giving the submissions to
 another program, so the files are moved by hand: the instructor downloads two files from the assignment of
 Moodle, and uploads two files with the grades. nbgrader reads and writes those files, so that nothing else has to be
-done by hand.
+done by hand: apart from setting up the course once, everything is done in the browser, in the formgrader and in the
+page of Moodle.
 
 This replaces the scripts of `moodle_nbgrader <https://github.com/mmasdeu/moodle_nbgrader>`_.
 
@@ -37,8 +38,10 @@ The cycle of an assignment
    *Feedback types*, *Offline grading worksheet* and *Feedback files* must be on.
 3. **Moodle: import** (or ``nbgrader moodle_collect ASSIGNMENT`` with the files as ``imports/ASSIGNMENT.zip`` and
    ``imports/ASSIGNMENT.csv``) collects the submissions into ``submitted/<NIU>/<ASSIGNMENT>/``.
-4. Autograde, grade by hand if needed, and generate the feedback, as usual.
-5. **Moodle: export** (or ``nbgrader moodle_export ASSIGNMENT``) writes ``exports/ASSIGNMENT.csv``, to upload as *Upload
+4. The next step, *Autograde submissions*, opens the list of submissions: **Autograde all** autogrades all of them, one after
+   the other, showing the progress (from the command line, ``nbgrader autograde ASSIGNMENT``). Grade by hand there if needed.
+5. **Moodle: export** (it generates the feedback first, so that it is that of the final grades; or, from the command line,
+   ``nbgrader generate_feedback`` and ``nbgrader moodle_export ASSIGNMENT``) writes ``exports/ASSIGNMENT.csv``, to upload as *Upload
    grading worksheet*, and ``exports/ASSIGNMENT_feedback.zip``, to upload as *Upload multiple feedback files in a zip*.
 
 What the collection does

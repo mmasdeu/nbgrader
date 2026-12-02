@@ -37,8 +37,9 @@ PROFILES: Dict[str, Dict[str, str]] = {
                *Descarrega totes les trameses* (sense carpetes) i *Descarrega el full de càlcul per qualificar*.
             5. Al formgrader, *Moodle: import* i triar el zip i el CSV. (O bé, copiats a `imports/` com
                `TASCA.zip` i `TASCA.csv`: `nbgrader moodle_collect TASCA`.)
-            6. *Autograde submissions*, la correcció manual si cal, i *Generate feedback*.
-            7. *Moodle: export* (o `nbgrader moodle_export TASCA`), i pujar al Campus Virtual `exports/TASCA.csv`
+            6. El botó *Autograde submissions* du a la llista de trameses: *Autograde all* les corregeix totes, i
+               des d'allà es fa la correcció manual si cal.
+            7. *Moodle: export* (genera també la retroacció; o `nbgrader moodle_export TASCA`), i pujar al Campus Virtual `exports/TASCA.csv`
                (*Puja un full de qualificació*) i `exports/TASCA_feedback.zip` (*Penja múltiples fitxers de
                retroacció en un zip*).
 
@@ -72,8 +73,9 @@ PROFILES: Dict[str, Dict[str, str]] = {
                entregas* (sin carpetas) y *Descargar la hoja de cálculo para calificar*.
             5. En el formgrader, *Moodle: import* y elegir el zip y el CSV. (O copiados en `imports/` como
                `TAREA.zip` y `TAREA.csv`: `nbgrader moodle_collect TAREA`.)
-            6. *Autograde submissions*, la corrección manual si hace falta, y *Generate feedback*.
-            7. *Moodle: export* (o `nbgrader moodle_export TAREA`), y subir `exports/TAREA.csv` (hoja de
+            6. El botón *Autograde submissions* lleva a la lista de entregas: *Autograde all* las corrige todas, y
+               desde ahí se hace la corrección manual si hace falta.
+            7. *Moodle: export* (genera también la retroalimentación; o `nbgrader moodle_export TAREA`), y subir `exports/TAREA.csv` (hoja de
                calificaciones) y `exports/TAREA_feedback.zip` (archivos de retroalimentación en un zip).
 
             En Moodle, en los *Ajustes de la tarea* → *Tipos de retroalimentación*, hay que activar *Hoja de
@@ -106,8 +108,9 @@ PROFILES: Dict[str, Dict[str, str]] = {
                (not in folders) and *Download grading worksheet*.
             5. In the formgrader, *Moodle: import* and choose the zip and the CSV. (Or copy them to `imports/`
                as `TASK.zip` and `TASK.csv`: `nbgrader moodle_collect TASK`.)
-            6. *Autograde submissions*, the manual grading if needed, and *Generate feedback*.
-            7. *Moodle: export* (or `nbgrader moodle_export TASK`), and upload `exports/TASK.csv` (grading
+            6. The *Autograde submissions* button leads to the list of submissions: *Autograde all* grades all of
+               them, and the manual grading is done from there if needed.
+            7. *Moodle: export* (it generates the feedback too; or `nbgrader moodle_export TASK`), and upload `exports/TASK.csv` (grading
                worksheet) and `exports/TASK_feedback.zip` (feedback files in a zip).
 
             In the settings of the Moodle assignment, under *Feedback types*, switch on *Offline grading

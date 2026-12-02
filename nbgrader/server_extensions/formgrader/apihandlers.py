@@ -529,7 +529,8 @@ class MoodleExportHandler(MoodleHandler):
     @check_notebook_dir
     def post(self, assignment_id):
         self.check_moodle(assignment_id)
-        result = self.api.moodle_export(assignment_id)
+        # the feedback is generated again, so that it is that of the final grades
+        result = self.api.moodle_export(assignment_id, generate_feedback=True)
         exports = os.path.join(self.coursedir.root, "exports")
         result["files"] = [
             {"kind": kind, "name": name, "size": os.path.getsize(os.path.join(exports, name))}

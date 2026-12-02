@@ -285,12 +285,92 @@ var loadSubmissions = function () {
             });
             insertDataTable(tbl.parent());
             models.loaded = true;
+            updateAutogradeAll();
         }
     });
+};
+
+// Autograde the submissions that have not been autograded, one after the other (each is a request of its own, so
+// that the server answers in between and nothing times out), showing the progress.
+var autogradeAll = function () {
+    var assignment = models.length > 0 ? models.at(0).get("name") : "";
+    var pending = models.filter(function (model) { return !model.get("autograded"); });
+    var button = $("#autograde-all");
+    var progress = $("#autograde-progress");
+    if (pending.length === 0) {
+        progress.text("Everything is autograded already.");
+        return;
+    }
+    var failures = [];
+    var done = 0;
+    var refreshes = [];
+    button.addClass("disabled");
+    var finish = function () {
+        // wait until the rows have been refreshed, so that the count is right
+        progress.text("Updating...");
+        $.when.apply($, refreshes).always(function () { show(); });
+    };
+    var show = function () {
+        button.removeClass("disabled");
+        progress.text("");
+        updateAutogradeAll();
+        var ok = done - failures.length;
+        if (failures.length === 0) {
+            createModal("success-modal", "Success",
+                "Autograded " + ok + " submission" + (ok === 1 ? "" : "s") + " of '" + assignment + "'.");
+        } else {
+            var body = $("<div/>").append($("<p/>").text(
+                "Autograded " + ok + " of " + done + " submissions of '" + assignment + "'. These failed:"));
+            var list = $("<ul/>");
+            _.each(failures, function (failure) {
+                list.append($("<li/>").append($("<b/>").text(failure.student + ": "))
+                    .append($("<span/>").text(failure.message)));
+            });
+            body.append(list);
+            createModal("error-modal", "Error", body);
+        }
+    };
+    var next = function (index) {
+        if (index >= pending.length) {
+            finish();
+            return;
+        }
+        var model = pending[index];
+        var student = model.get("student");
+        progress.text("Autograding " + (index + 1) + " of " + pending.length + ": " + student + "...");
+        $.post(base_url + "/formgrader/api/submission/" + assignment + "/" + student + "/autograde")
+            .done(function (response) {
+                response = typeof response === "string" ? JSON.parse(response) : response;
+                done += 1;
+                if (!response["success"]) {
+                    // the last line of the log or of the traceback tells what went wrong
+                    var text = (response["error"] || response["log"] || "").trim().split("\n");
+                    failures.push({student: student, message: text[text.length - 1] || "error"});
+                }
+                refreshes.push(model.fetch());
+            })
+            .fail(function (xhr) {
+                done += 1;
+                failures.push({student: student, message: xhr.statusText || "the request failed"});
+            })
+            .always(function () { next(index + 1); });
+    };
+    next(0);
+};
+
+var updateAutogradeAll = function () {
+    var pending = models.filter(function (model) { return !model.get("autograded"); }).length;
+    $("#autograde-all").text(pending > 0 ? "Autograde all (" + pending + ")" : "Autograde all");
 };
 
 var models = undefined;
 var views = [];
 $(window).on('load', function () {
+    $("#autograde-all").click(function (event) {
+        event.preventDefault();
+        if (!$(this).hasClass("disabled")) {
+            autogradeAll();
+        }
+    });
     loadSubmissions();
 });

@@ -1191,9 +1191,17 @@ class NbGraderAPI(LoggingConfigurable):
             app = MoodleCollectApp(coursedir=self.coursedir, parent=self, config=config)
             return capture_log(app)
 
-    def moodle_export(self, assignment_id):
+    def moodle_export(self, assignment_id, generate_feedback=False):
         """Run ``nbgrader moodle_export`` for a particular assignment: write ``exports/<assignment>.csv``
         (the worksheet with the grades) and ``exports/<assignment>_feedback.zip``.
+
+        Arguments
+        ---------
+        assignment_id: string
+            The name of the assignment
+        generate_feedback: bool
+            Generate the feedback of all the submissions first, so that it is that of the final grades (the
+            formgrader does; `generate_feedback` of the command line is a step of its own)
 
         Returns
         -------
@@ -1202,11 +1210,20 @@ class NbGraderAPI(LoggingConfigurable):
             other methods.
         """
         from ..moodle import MoodleExportApp
+        feedback = None
+        if generate_feedback:
+            feedback = self.generate_feedback(assignment_id)
+            if not feedback.get("success"):
+                feedback["log"] = "Generating the feedback failed:\n" + feedback.get("log", "")
+                return feedback
         config = copy.deepcopy(self.config)
         config.ExportPlugin.assignment = [assignment_id]
         with temp_attrs(self.coursedir, assignment_id=assignment_id):
             app = MoodleExportApp(coursedir=self.coursedir, parent=self, config=config)
-            return capture_log(app)
+            result = capture_log(app)
+        if feedback is not None and feedback.get("log"):
+            result["log"] = feedback["log"] + "\n" + result.get("log", "")
+        return result
 
     def autograde(self, assignment_id, student_id, force=True, create=True):
         """Run ``nbgrader autograde`` for a particular assignment and student.

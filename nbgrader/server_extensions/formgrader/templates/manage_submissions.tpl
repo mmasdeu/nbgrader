@@ -38,9 +38,10 @@ Manage Submissions
     <div id="collapseOne" class="panel-collapse collapse" role="tabpanel" aria-labelledby="headingOne">
       <div class="panel-body">
         <p>
-          <b>Note:</b> Here you can autograde individual students' submissions by
-          clicking on the autograde icons below. If you want to autograde
-          all submissions at once, you will need to do this via the
+          <b>Note:</b> The <b>Autograde all</b> button autogrades the submissions that have not been autograded yet,
+          one after the other, and shows the progress (it can take a while: the notebooks are run). You can also
+          autograde individual students' submissions by clicking on the autograde icons below, or all
+          submissions at once from the
           <a target="_blank" href="{{ base_url }}/terminals/1">command line</a>:
         </p>
         <p>
@@ -52,6 +53,10 @@ nbgrader autograde "{{ assignment_id }}"</pre>
     </div>
   </div>
 </div>
+<p>
+  <a href="#" id="autograde-all" class="btn btn-primary" title="Autograde the submissions that have not been autograded yet">Autograde all</a>
+  <span id="autograde-progress" class="text-muted" style="margin-left: 1em;"></span>
+</p>
 {%- endblock -%}
 
 {%- block table_header -%}
