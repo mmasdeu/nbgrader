@@ -1,4 +1,7 @@
 """Notebooks to start an assignment from."""
+import os
+
+import nbformat
 from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
 from nbformat.notebooknode import NotebookNode
 from typing import Any, Dict, Optional
@@ -38,19 +41,20 @@ def starter_notebook() -> NotebookNode:
             "# Title of the assignment\n\n"
             "Replace this text. This cell is an ordinary cell: students can edit it, and it is not graded."),
         new_markdown_cell("## Question 1 (autograded)\n\nWrite a function `double(x)` that returns twice `x`."),
+        # the answer and its tests in one cell: nbgrader splits it in two for the students
         new_code_cell(
             "def double(x):\n"
             "    ### BEGIN SOLUTION\n"
             "    return 2 * x\n"
-            "    ### END SOLUTION",
-            metadata=_meta("question-1-answer", solution=True)),
-        new_code_cell(
+            "    ### END SOLUTION\n"
+            "\n"
+            "### AUTOGRADER TESTS\n"
             "assert double(2) == 4\n"
             "assert double(0) == 0\n"
             "### BEGIN HIDDEN TESTS\n"
             "assert double(-1) == -2\n"
             "### END HIDDEN TESTS",
-            metadata=_meta("question-1-tests", grade=True, points=2)),
+            metadata=_meta("question-1", grade=True, solution=True, points=2)),
         new_markdown_cell("## Question 2 (written answer)\n\nExplain what `double` does."),
         new_markdown_cell(
             "YOUR ANSWER HERE",
@@ -62,7 +66,22 @@ def starter_notebook() -> NotebookNode:
     return nb
 
 
+#: The exam template, a complete exam written in the single-cell format (a translation of a
+#: real exam, in SageMath), with model solutions and hidden tests. It is a notebook file so
+#: that it can be read, and copied, as it is.
+EXAM_TEMPLATE = os.path.join(os.path.dirname(__file__), "starter_notebooks", "exam.ipynb")
+
+
+def exam_notebook() -> NotebookNode:
+    """An exam with five problems (10 points; SageMath kernel): a dictionary, a function that
+    raises errors, a function on words, a class to extend (twice), and a plot that is graded by
+    hand. Each autograded problem is a single cell (the answer, then the tests after the line
+    ``### AUTOGRADER TESTS``), which ``nbgrader generate_assignment`` splits in two."""
+    return nbformat.read(EXAM_TEMPLATE, as_version=4)
+
+
 TEMPLATES = {
     "blank": blank_notebook,
     "starter": starter_notebook,
+    "exam": exam_notebook,
 }

@@ -267,7 +267,7 @@ class AddNotebookHandler(BaseApiHandler):
     @check_notebook_dir
     def post(self, assignment_id):
         """Create a new notebook in the source directory of an assignment, from
-        a template: ``blank``, ``starter`` (an example of each kind of cell), or
+        a template: ``blank``, ``starter`` (an example of each kind of cell), ``exam`` (a complete exam), or
         ``custom`` (the file set in ``FormgradeExtension.notebook_template``)."""
         data = self.get_json_body()
         if not isinstance(data, dict):

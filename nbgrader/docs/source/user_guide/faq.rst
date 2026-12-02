@@ -260,6 +260,15 @@ answer with the ID of the cell, then the autograded tests, worth the points of t
 ID ``<id>-tests`` (which must be free). Only cells that are both solution and grade cells and
 that have the line are split; the line can be changed with ``SplitCells.tests_delimiter``.
 
+Is there a template to start from?
+----------------------------------
+The "+ notebook" button of the formgrader (Manage Assignments) offers three: an example with one
+cell of each kind, an empty notebook, and an **exam**: five programming problems (ten points) written in
+the single-cell format, with model solutions, hidden tests and a problem that is graded by hand
+(a plot). It uses the SageMath kernel (``ClearSolutions.code_stub`` has a stub for ``sage``), and it
+is the file ``nbgrader/starter_notebooks/exam.ipynb``, so it can also be copied or opened directly.
+Your own template can be set with ``FormgradeExtension.notebook_template``.
+
 What should I do if validation or grading of a notebook fails with a "Timeout waiting for execute reply" error?
 ---------------------------------------------------------------------------------------------------------------
 This occurs because the validator or autograder is taking too long to validate or autograde your notebook. This
