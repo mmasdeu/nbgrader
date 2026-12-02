@@ -70,6 +70,13 @@ student's:
   notebook that `nbgrader generate_assignment` produces, where the solution region has been
   replaced by the stub.
 
+**Student view** (item 16): the preview is a static page made on the server, so it does not run
+the drawing above. `preview.py` (`show_choice_questions`) replaces the answer cell of each question
+by the same cards, as HTML with radio buttons (the options are escaped; the preview only shows how
+the question looks, a click is not saved). The code of the cell and the correct letter are not in
+the page; the visible check of the tests cell is. `test_choice_question.py` has the tests, and it
+was checked in the real Lab with the instructor's notebook and its Student view side by side.
+
 ## Limits
 
 - Python only (the cells are Python): the option is disabled for other kernels.

@@ -73,3 +73,30 @@ def test_student_answers():
     _run(sources, "B")
     with pytest.raises(AssertionError):
         _run([sources[0], _notebook().cells[1].source], "B")
+
+
+def test_preview_shows_the_options(tmp_path, monkeypatch):
+    """The preview of the student version draws the question as a list of options."""
+    from ... import preview
+    path = tmp_path / "tex-svg.js"
+    path.write_text("window.FAKE_MATHJAX_LIBRARY = true;")
+    monkeypatch.setattr(preview, "MATHJAX_PATH", str(path))
+
+    html = preview.preview_html(_notebook())
+    assert html.count('class="nbgrader-ChoiceBox-option"') == 3
+    assert "Paris" in html and "Madrid" in html
+    assert 'type="radio"' in html
+    # the code of the cell is gone, and the answer is not given away
+    assert "answer = None" not in html
+    assert 'answer = "C"' not in html and '== "C"' not in html
+    # the visible check of the tests cell is still there
+    assert 'Set answer to one of' in html
+
+
+def test_preview_escapes_the_options():
+    from ...preview import choice_options, _choice_box
+    source = ANSWER.replace("Paris", "<b>x</b> & y")
+    options = choice_options(source)
+    assert options[0] == "<b>x</b> & y"
+    assert "<b>x</b>" not in _choice_box(options, "n")
+    assert "&lt;b&gt;x&lt;/b&gt; &amp; y" in _choice_box(options, "n")
