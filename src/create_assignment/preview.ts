@@ -27,8 +27,9 @@ class PreviewWidget extends Widget {
     super();
     this.addClass('nbgrader-PreviewWidget');
     const frame = document.createElement('iframe');
-    // no scripts and no access to the page: this is just a rendering
-    frame.setAttribute('sandbox', '');
+    // scripts (the bundled MathJax) may run, but without access to JupyterLab
+    // (no allow-same-origin): the page has its own, opaque origin
+    frame.setAttribute('sandbox', 'allow-scripts');
     frame.srcdoc = html;
     frame.style.width = '100%';
     frame.style.height = '100%';

@@ -28,6 +28,7 @@
     "datatables.net-bs": "^2.1.1",
     "jquery": "^3.5.1",
     "jquery-color": "^2.2.0",
+    "mathjax": "^3.2.2",
     "underscore": "^1.13.8"
   },
   "resolutions": {
@@ -37,6 +38,7 @@
     "datatables.net": "2.1.1",
     "datatables.net-bs": "2.1.1",
     "jquery": "3.5.1",
-    "jquery-color": "2.2.0"
+    "jquery-color": "2.2.0",
+    "mathjax": "3.2.2"
   }
 }
