@@ -66,17 +66,22 @@ format, make a template out of it, and distribute it with the templates.
   | model solutions | 8 | everything autograded is right; the plot (2) is for the instructor |
   | problem 3 applied in the wrong order | 7.75 | problem 3 gets 1.75 of 2: the instructor's half credit for the other order |
   | problem 2 without the errors | 7 | problem 2 gets 1 of 2: the error handling is worth a point |
-  | problem 1a with the negated dictionary | 7 | problem 1a gets 0, see below |
+  | problem 1a with the negated dictionary | 7.75 | problem 1a gets .75 (it got 0 before the fix below) |
+  | problem 1a, right keys, all values False | 7.25 | problem 1a gets .25 |
   | the release as handed out | 0 | |
 
   The Sage kernel was started with the system Python (the one that has Sage), because `jupyter_client`
   replaces a kernelspec's `python` with the interpreter that runs nbgrader.
-- **A finding about the original, not changed**: the negated dictionary of problem 1a should get .75 (its first
-  case) but gets 0, because the *visible* assertions come first in the cell and `assert D[2]` already fails:
-  the cell stops with an error, and nbgrader gives 0 for an error. The same happens in the source: the cases of
-  problem 1a whose dictionary fails `D[2]` or `D[3]` or is not a dictionary (the negation, the ones that are
-  wrong for 2 or 3) can never get their partial credit. Moving the three assertions to the end of the cell
-  or making them `print`s like in problems 3 would fix it; I left them as the instructor wrote them.
+- **A flaw of the original, fixed**: the negated dictionary of problem 1a should get .75 (its first case) but
+  got 0, because the *visible* assertions come first in the cell and `assert D[2]` already failed: the cell
+  stopped with an error, and nbgrader gives 0 for an error. So the cases whose dictionary is wrong for 2 or 3 (the
+  negation, and the ".25" case of the right keys with wrong values) could never get their partial credit, in the
+  source either. The two assertions on the values are now messages (`if not D[2]: print('Incorrect answer:
+  D[2] should be True')`), as in problem 3; `assert isinstance(D, dict)` stays, as the hidden part needs a
+  dictionary. Run again with Sage: the negated dictionary gets .75 (total 7.75) and a dictionary with the right
+  keys and all values False gets .25 (total 7.25); both got 0 before. The other questions keep their visible
+  assertions, which is a policy rather than a mistake (an answer that fails an example given in the statement
+  is worth 0); turning them into messages is the same one-line change.
 
 ## Not done
 

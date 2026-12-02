@@ -75,6 +75,15 @@ class TestExamTemplate(BaseTestApp):
         manual = [c for c in nb.cells if c.get("metadata", {}).get("nbgrader", {}).get("grade_id") == "problem-5"][0]
         assert "AUTOGRADER TESTS" not in manual.source
 
+    def test_the_visible_checks_do_not_stop_the_partial_credit_of_problem_1a(self):
+        """An assertion that fails stops the cell, which is then worth 0: the cases of the hidden part
+        (the negated dictionary, a wrong value) would never get their partial credit."""
+        cell = [c for c in exam_notebook().cells
+                if c.get("metadata", {}).get("nbgrader", {}).get("grade_id") == "problem-1a"][0]
+        visible = cell.source.split("### AUTOGRADER TESTS\n")[1].split("### BEGIN HIDDEN TESTS")[0]
+        assert "assert D[2]" not in visible and "assert not D[3]" not in visible
+        assert "assert isinstance(D, dict)" in visible      # the hidden part needs a dictionary
+
     def test_the_hidden_tests_give_partial_credit(self):
         """As in the instructor's original: the last expression of the tests is the score."""
         nb = exam_notebook()
