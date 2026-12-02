@@ -17,13 +17,12 @@ create notebooks by hand, with no hint of what an nbgrader notebook looks like.
   exists) and returns its path.
 - New option `FormgradeExtension.notebook_template`: a notebook file used by the `custom` template.
 - Manage Assignments: a "+ notebook" button in the Next Step column (for drafts and generated,
-  not yet released, assignments) asks for a name and for the example/empty template, creates the
+  not yet released, assignments) opens a dialog (name field, example/empty selector; server errors such as "already exists" are shown inside it), creates the
   notebook, and shows a dialog with a link that opens it.
 
 ## Deviations from the plan
 
-- The button is in the Next Step column, not in a dropdown (see item 18), and it uses simple
-  `prompt`/`confirm` boxes rather than a custom dialog. The `custom` template is only available
+- The button is in the Next Step column, not in a dropdown (see item 18). The `custom` template is only available
   through the API (the page offers example or empty).
 
 ## Tests
@@ -32,3 +31,12 @@ create notebooks by hand, with no hint of what an nbgrader notebook looks like.
 validates, and the starter goes through `generate_assignment` (solution and hidden tests removed)
 and `autograde` (a correct solution earns the 2 test points). **Not tried**: the endpoint over
 HTTP and the page.
+
+## Bug fixed afterwards
+
+The first version used `window.prompt` and `window.confirm`. The formgrader runs in an iframe of
+JupyterLab whose `sandbox` has no `allow-modals`, so the browser ignored both calls and clicking
+"+ notebook" did nothing. It is now a Bootstrap dialog. Checked in headless Chromium with the
+server stubbed: the dialog opens, an empty name and a server error (409) are shown inside it and
+the dialog stays open, Enter submits, and success opens the "Notebook created" dialog; the
+request body is `{"name", "template"}`. Not checked: the same page inside JupyterLab.

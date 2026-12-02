@@ -178,28 +178,96 @@ var AssignmentUI = Backbone.View.extend({
         this.$next_step.append(" ").append(button);
     },
 
-    // create a new notebook in the source folder of the assignment
+    // create a new notebook in the source folder of the assignment. This is a
+    // dialog of our own: the formgrader runs in a sandboxed iframe of JupyterLab
+    // where window.prompt and window.confirm are silently ignored.
     addNotebook: function () {
-        var name = window.prompt("Name of the new notebook (letters, numbers, - and _):", "problem1");
-        if (name === null || name.trim() === "") {
-            return;
-        }
-        var template = window.confirm(
-            "Start from the example notebook (one cell of each kind)?\n\n" +
-            "OK: example notebook\nCancel: empty notebook") ? "starter" : "blank";
         var assignment = this.model.get("name");
-        $.ajax({
-            type: "POST",
-            url: base_url + "/formgrader/api/assignment/" + encodeURIComponent(assignment) + "/notebook",
-            contentType: "application/json",
-            data: JSON.stringify({"name": name.trim(), "template": template})
-        }).done(function (response) {
-            response = typeof response === "string" ? JSON.parse(response) : response;
-            var body = $("<p/>").text("Created " + response["path"] + ". ")
-                .append($("<a/>").text("Open it").map(linkTo("notebook", url_prefix + "/" + response["path"])));
-            createModal("success-modal", "Notebook created", body);
-        }).fail(function (xhr) {
-            createModal("error-modal", "Error", "The notebook could not be created: " + (xhr.statusText || "error"));
+
+        var body = $("<div/>");
+        var table = $("<table/>").addClass("table table-condensed");
+        var tablebody = $("<tbody/>");
+        table.append(tablebody);
+        body.append(table);
+
+        var namerow = $("<tr/>");
+        namerow.append($("<td/>").addClass("align-middle").text("Name"));
+        namerow.append($("<td/>").append($("<input/>")
+            .addClass("modal-notebook-name form-control")
+            .attr("type", "text")
+            .attr("placeholder", "letters, numbers, - and _")
+            .val("problem1")));
+        tablebody.append(namerow);
+
+        var templaterow = $("<tr/>");
+        templaterow.append($("<td/>").addClass("align-middle").text("Start from"));
+        templaterow.append($("<td/>").append($("<select/>")
+            .addClass("modal-notebook-template form-control")
+            .append($("<option/>").val("starter").text("Example (one cell of each kind)"))
+            .append($("<option/>").val("blank").text("Empty notebook"))));
+        tablebody.append(templaterow);
+
+        var error = $("<p/>").addClass("modal-notebook-error text-danger").hide();
+        body.append(error);
+
+        var footer = $("<div/>");
+        footer.append($("<button/>")
+            .addClass("btn btn-primary save")
+            .attr("type", "button")
+            .text("Create"));
+        footer.append($("<button/>")
+            .addClass("btn btn-danger")
+            .attr("type", "button")
+            .attr("data-dismiss", "modal")
+            .text("Cancel"));
+
+        var modal = createModal("add-notebook-modal", "Add a notebook to " + assignment, body, footer);
+        var name_input = modal.find("input.modal-notebook-name");
+        var create = modal.find("button.save");
+        modal.on("shown.bs.modal", function () {
+            name_input.focus().select();
+        });
+
+        var fail = function (message) {
+            error.text(message).show();
+            create.prop("disabled", false);
+        };
+        var submit = function () {
+            var name = name_input.val().trim();
+            if (name === "") {
+                fail("Please give the notebook a name.");
+                return;
+            }
+            error.hide();
+            create.prop("disabled", true);
+            $.ajax({
+                type: "POST",
+                url: base_url + "/formgrader/api/assignment/" + encodeURIComponent(assignment) + "/notebook",
+                contentType: "application/json",
+                data: JSON.stringify({
+                    "name": name,
+                    "template": modal.find("select.modal-notebook-template").val()
+                })
+            }).done(function (response) {
+                response = typeof response === "string" ? JSON.parse(response) : response;
+                modal.one("hidden.bs.modal", function () {
+                    var link = $("<a/>").text("Open it")
+                        .map(linkTo("notebook", url_prefix + "/" + response["path"]));
+                    var done = $("<p/>").text("Created " + response["path"] + ". ").append(link);
+                    createModal("success-modal", "Notebook created", done);
+                });
+                modal.modal("hide");
+            }).fail(function (xhr) {
+                // the server explains what is wrong in the reason phrase
+                fail(xhr.statusText || "The notebook could not be created.");
+            });
+        };
+        create.click(submit);
+        name_input.keydown(function (event) {
+            if (event.which === 13) {
+                event.preventDefault();
+                submit();
+            }
         });
     },
 
