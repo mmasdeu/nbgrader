@@ -1,257 +1,415 @@
-# nbgrader (fork with a new way to write assignments)
+# nbgrader (fork): write assignments in the notebook, one cell per question, Moodle support
 
-Build: [![Build](https://img.shields.io/github/workflow/status/jupyter/nbgrader/Test?logo=github&label=tests)](https://github.com/jupyter/nbgrader/actions)
-Forum: [![Google Group](https://img.shields.io/badge/-Google%20Group-lightgrey.svg)](https://groups.google.com/forum/#!forum/jupyter)
-Cite: [![DOI](https://jose.theoj.org/papers/10.21105/jose.00032/status.svg)](https://doi.org/10.21105/jose.00032)
+> **This is a fork of [jupyter/nbgrader](https://github.com/jupyter/nbgrader)**, based on version 0.9.6.
+> It is not an official release of that project. This file is self-contained: it tells you how to install this
+> version and how to use it from the start, without reading the original documentation. For the parts of nbgrader that
+> this fork does not change (setting up an exchange on a shared server or JupyterHub, the gradebook in depth, every
+> configuration option), the [original documentation](https://nbgrader.readthedocs.io/en/stable/) still applies.
+> **If you know the original nbgrader, go straight to [Differences from the original](#differences-from-the-original).**
 
-A system for assigning and grading Jupyter notebooks.
+nbgrader is a system for assigning and grading Jupyter notebooks. The instructor writes an assignment as a notebook with
+solutions and tests; nbgrader produces the version for the students, collects their submissions, grades what can be graded
+automatically, and gives the instructor a web page (the *formgrader*) for the rest.
 
-This is a fork of [nbgrader](https://github.com/jupyter/nbgrader) 0.9.6. It keeps the whole of nbgrader
-(the formgrader, the assignment list for students, the command line tools, the gradebook) and changes how
-assignments are **written** and **graded**: you edit the nbgrader settings of a cell in the cell itself instead
-of in a sidebar, a question and its tests can live in **one cell**, multiple choice questions are
-supported (with negative marks for wrong answers), pasted cells no longer break autograding, and the formgrader
-shows where every assignment is in the workflow. The badges above are those of the original project; the
-[documentation on Read the Docs](https://nbgrader.readthedocs.io/en/stable/) is the original's, so read
-[What's new](#whats-new-in-this-fork-in-detail) for what differs here.
+This fork changes how assignments are **written** and **graded**, and adds support for **Moodle** (built for the
+Campus Virtual of the Universitat Autònoma de Barcelona, UAB):
 
-## Highlights
+- the "Create Assignment" sidebar is gone: you edit the nbgrader settings of a cell **in the cell itself**;
+- a question and its tests can be **one cell**, and there are **multiple choice questions** (with negative marks for wrong
+  answers);
+- copy-pasted cells no longer break autograding;
+- the formgrader shows where every assignment is in the workflow, and has buttons for Moodle.
 
-### Write assignments in the notebook itself
-The "Create Assignment" sidebar is gone. Every cell with nbgrader settings has a **badge**, is **tinted** by type,
-and shows its **points in large type in the margin**; a click on the badge opens a popup where the type, the ID and
-the points are edited. A **"Create assignment"** button in the notebook toolbar gives a badge to every cell, the
-toolbar shows the total points and the problems found in the cells, and **"Student view"** shows the notebook as the
-students will get it (solutions replaced, hidden tests removed, maths rendered).
+**Contents:**
+[Installation](#installation) ·
+[Quick start](#quick-start) ·
+[Writing assignments](#writing-assignments) ·
+[Grading](#grading) ·
+[Moodle](#moodle) ·
+[Differences from the original](#differences-from-the-original) ·
+[Configuration](#configuration) ·
+[Status and limits](#status-and-limits) ·
+[Development](#development)
 
 ![Writing an assignment in the notebook](nbgrader/docs/source/user_guide/images/fork_authoring.png "Writing an assignment in the notebook")
 
-### One cell per question, and multiple choice
-An **autograded question** is a single cell: the answer (with its solution region), a line `### AUTOGRADER TESTS`,
-then the tests; `generate_assignment` splits it into the two cells the students get. A **multiple choice question**
-is also one cell, with a Markdown question that is rendered and editable in place. Students click an option, and a
-wrong answer can cost part of the points (by default 1/(n-1), so that guessing is worth nothing). A written question
-and its answer region can be one cell too.
-
-![A multiple choice question, as the instructor writes it and as the student sees it](nbgrader/docs/source/user_guide/images/fork_multiple_choice.png "A multiple choice question, as the instructor writes it (left) and as the student sees it (right)")
-
-### Instructor "formgrader" extension
-The formgrader keeps its functions (generating, releasing, collecting, autograding and manually grading), and now
-shows a **Next Step** column with the stage of each assignment and a button for what comes next, a summary of
-the cells and points after Generate, a **"+ notebook"** button that creates a notebook from a template (an example,
-an empty notebook or a complete exam), a time-zone picker for due dates, and the late penalty and the final score of
-each submission, in a purple colour scheme that tells this fork from the original.
-
-![Formgrader extension](nbgrader/docs/source/user_guide/images/fork_formgrader.png "Formgrader extension")
-
-### Grading that you can rely on
-Partial credit inside one cell (`nbgrader.grading.checks`, scores as a fraction of the points, negative scores for
-penalties), strict and configurable parsing of the score of a cell, a configurable treatment of output on stderr, late
-penalties that take manual grades into account (with percentages per day or per hour, a cap and a grace period),
-the scores typed in the formgrader checked by the server, and **pasted cells that no longer make `autograde` reject a
-submission**: the original cell is graded, the copies are turned into ordinary cells, and the submission is flagged for
-review.
-
-### Moodle (Campus Virtual of the UAB)
-nbgrader reads what Moodle gives and writes what Moodle takes: `nbgrader moodle_collect` turns the zip of the
-submissions and the grading worksheet into `submitted/<NIU>/<assignment>/`, and `nbgrader moodle_export` writes the
-worksheet with the grades (after the late penalty) and a zip with the feedback, ready to upload. The formgrader has the
-same as buttons (*Moodle: download / import / export*, and *Autograde all* on the page of the submissions), so that the
-whole cycle is done in the browser; the menu *Nbgrader → Set Up the Course for Moodle…* (or `nbgrader moodle_init`) sets up the
-course folder with the UAB configuration. This replaces the scripts of [moodle_nbgrader](https://github.com/mmasdeu/moodle_nbgrader).
-See [the guide](nbgrader/docs/source/user_guide/moodle.rst).
-
-### Student assignment list extension for Jupyter notebooks
-Using the assignment list extension, students may conveniently view, fetch,
-submit, and validate their assignments. A copy of a graded cell that a student pastes is turned into an ordinary
-cell, and `validate` warns about it.
-
-![nbgrader assignment list](nbgrader/docs/source/user_guide/images/student_assignment.gif "nbgrader assignment list")
-
-### The command line tools of nbgrader
-
-[Command line tools](https://nbgrader.readthedocs.io/en/latest/command_line_tools/index.html)
-offer an efficient way for the instructor to generate, assign, release, collect,
-and grade notebooks. They work as before; `generate_assignment` and `generate_solution` also split the
-single-cell questions.
-
-### SciPy 2017 overview talk about the original nbgrader (click to view on YouTube)
-
-[![nbgrader: A Tool for Creating and Grading Assignments in the Jupyter Notebook | SciPy 2017 ](http://img.youtube.com/vi/5WUm0QuJdFw/0.jpg)](http://www.youtube.com/watch?v=5WUm0QuJdFw "nbgrader: A Tool for Creating and Grading Assignments in the Jupyter Notebook | SciPy 2017 ")
-
-## What's new in this fork, in detail
-
-This fork (branch `plan-implementation`) extends nbgrader 0.9.6. The notes below list everything that
-is new compared with the original; the files `ITEM_1.md` to `ITEM_31.md` at the root of the repository
-explain each change in detail (what was wrong, what changed, deviations, what was tested), and `PLAN.md`
-is the plan they come from. If you only read one thing, read [Upgrading](#upgrading-and-compatibility).
-
-### Writing assignments: the sidebar is gone
-
-The "Create Assignment" panel of JupyterLab has been replaced by editing the cells **in the notebook**.
-
-- **A badge on every cell** that has nbgrader settings (type and ID), a **tint** by type over the whole cell,
-  and the **points in large type in the left margin** of the cells that are worth some. Clicking the badge
-  opens a **popup** where the type, ID and points (and, for multiple choice, the options, the correct one and
-  the penalty) are edited, with an explanation of the type. Cells with problems turn red.
-- A **"Create assignment" button in the notebook toolbar** gives a button to *every* cell, so any cell can be
-  made an nbgrader cell. The toolbar also shows the **points** (autograded / manual / tasks in its tooltip) and
-  the **problems** found in the cells (a click lists them and goes to the cell), and has a **"Student view"**
-  button (see below). Without the mode, ordinary notebooks are left alone, and released notebooks never show badges.
-- **Commands** (palette and cell menu): Nbgrader Settings of the Cell, Set Cell Type (one for each type),
-  Mark Solution Region and Mark Hidden Tests (wrap the selected lines in the delimiters; for the solution
-  region of a Markdown cell they are HTML comments), and Add Autograded / Written / Multiple Choice Question and Add Task (insert a whole question).
-- **Readable cell IDs** (`loops-tests`, from the heading above the cell and its type) instead of random ones.
-- **Checks while you edit**: duplicated or invalid IDs, missing points, solution and hidden-test regions that do
-  not close, a solution cell without tests, ...; a dialog with *all* the errors when the notebook is saved.
-- **Outdated metadata** (schema version) can be updated with one click ("Update now") instead of a command line.
-- **Student view** (command and toolbar button): the notebook as the students will receive it (solutions replaced,
-  hidden tests and marking schemes removed, cells locked), with the maths rendered by a bundled MathJax and no
-  network access needed.
-- Cells you copy and paste inside a notebook get a new ID if they would duplicate one.
-
-### Question types
-
-| Type | What it is |
-|---|---|
-| **Autograded question** (new) | The answer **and its tests in one cell**: the answer first (with its solution region), then a line `### AUTOGRADER TESTS`, then the tests (with hidden tests if you want). `generate_assignment` splits it into two cells for the students: an autograded answer and the locked tests (`<id>-tests`). |
-| **Multiple choice question** (new, Python and Sage) | A single cell with the question (Markdown, rendered, editable in place), the options and the tests. Students **click an option** (the choice is written in their cell); the instructor clicks the correct one. **A wrong answer can cost points**: by default 1/(n-1) of the points of the question (n options), a fraction you can change; no answer, or an invalid one, gets 0. The correct answer and the penalty never reach the students. |
-| **Manually graded answer** | As before, but a Markdown question and its answer region can now be **one cell** (the region is written between `<!-- BEGIN SOLUTION -->` and `<!-- END SOLUTION -->`, which is invisible when rendered; students get the question and "YOUR ANSWER HERE"). In the popup, answers and tasks are one entry with a choice of where students answer: *in this cell* or *in cells of their own (a task)*. |
-| Autograded answer / Autograded tests | Still available as separate cells (for example an answer with several tests cells, each with its own points). |
-| Manually graded task, Read-only | As before. |
-
-**Templates**: the "+ notebook" button of the formgrader offers an example notebook (one cell of each kind), an
-empty notebook, and an **exam template** (`nbgrader/starter_notebooks/exam.ipynb`: five SageMath problems, ten
-points, with solutions and hidden tests with partial credit, translated from a real exam). You can add your own
-with `FormgradeExtension.notebook_template`.
-
-### Grading
-
-- **Partial credit inside one cell**: `from nbgrader.grading import checks` (a group of weighted checks, with a
-  report for the student) and `partial_credit(x)`. A cell can also give its score with the MIME type
-  `application/vnd.nbgrader.score+json`, as `{"score": 1.5}` or as a **fraction of its points**,
-  `{"fraction": 0.5}`; such a score may be **negative** (down to minus the points of the cell), which is how
-  wrong answers can cost points.
-- **Stricter, predictable score parsing**: `True`/`False` and NumPy numbers are understood, a value above the
-  maximum is capped (it used to abort the autograding of the submission), and what to do with an unusable value is a
-  setting (`unparseable_output`: `full`, `manual` or `zero`).
-- **Output on stderr** counts as a failure as before, but this is configurable (`fail_on_stderr`), and
-  `LimitOutput` limits stdout and stderr separately so that a flood on stdout can no longer hide a failure.
-- **Late penalties**: recalculated from the current score, so a manual grade is taken into account (in the
-  formgrader, feedback and exports); new methods `percent_per_day` and `percent_per_hour` with a cap, a grace
-  period and the choice of what the percentage applies to; and the formgrader shows the penalty and the final score.
-- A solution cell that students only changed in **whitespace** is "No response".
-- The manual scores sent to the formgrader are **checked by the server** (between 0 and the maximum).
-
-### Pasted cells (a frequent problem)
-
-When students copy and paste cells, nbgrader no longer rejects the whole submission.
-
-- `autograde` keeps the **original** cell (recognised by its cell `id`, kept in the new `SourceCell.cell_uid`),
-  or else the one the student changed, and turns the copies into ordinary cells with a note.
-- For answer cells, an automatic comment is added and the submission is flagged for **manual review** in the
-  formgrader. `validate` warns the student (command line and JupyterLab).
-- In the students' JupyterLab, a pasted copy of a graded cell is turned into an ordinary cell at once
-  (`paste-guard` plugin, setting `enabled`).
-
-### Formgrader
-
-- **Manage Assignments**: a **Next Step** column shows where each assignment is in the workflow and has a button
-  for the next step; Generate shows a **summary** (cells and points by kind, hidden-test regions); the **"+
-  notebook"** button creates a notebook from a template; assignment names are validated and duplicates refused.
-- **Due dates** have a **time-zone picker** and a live confirmation ("Due Tue, 8 Dec 2026, 23:59 CET (in 7
-  days)"), and unknown zones are refused by the server.
-- Colours: **a purple colour scheme** (instead of Jupyter's orange and blue) in the formgrader and in the
-  nbgrader panels, so that this fork is not mistaken for the original.
-
-### Moodle (the Campus Virtual of the UAB)
-
-- `nbgrader moodle_init FOLDER` sets up a course: the UAB configuration (`nbgrader_config.py`), the header of the
-  notebooks (name, last name and NIU), `imports/` and a guide, in Catalan, Spanish or English. It never deletes anything.
-  The same is in JupyterLab, in the menu **Nbgrader → Set Up the Course for Moodle…** (it sets up the folder where
-  JupyterLab was started, and the Moodle buttons appear at once, without a restart).
-- `nbgrader moodle_collect ASSIGNMENT` (built on `zip_collect`, with the plugin `MoodleCollector`) reads
-  `imports/<assignment>.zip` and `.csv`; the NIU is the start of the column *ID number*; the notebook is named as the
-  one of the assignment; the most recent of several uploads is used; everybody of the worksheet becomes a student; and,
-  if asked (`--timestamps=sheet`), the time of each submission is read from the worksheet, so late penalties work.
-- `nbgrader moodle_export ASSIGNMENT` (the export plugin `MoodleExportPlugin`) fills the grades **after the late
-  penalty**, never below 0, in the worksheet, and zips the feedback in the folders Moodle wants.
-- The columns of the worksheet are recognised in Catalan, Spanish and English, and can be given.
-- In the formgrader, with `c.FormgradeExtension.moodle = True`: *Moodle: download* (the generated assignment),
-  *Moodle: import* (choose the zip and the worksheet) and *Moodle: export* (generates the feedback, and offers the grades and
-  the feedback for download). The page of the submissions has **Autograde all**, which autogrades the pending submissions
-  one after the other with the progress (the formgrader had only one icon for each student, or the command line).
-- A Catalan exam template (`exam_ca`: the instructor's original, in the single-cell format).
-
-### Upgrading and compatibility
-
-- **Run `nbgrader db upgrade`** on existing gradebooks: the table of source cells has a new column `cell_uid`.
-- The nbgrader metadata (schema version 3) did not change, and existing notebooks, assignments and gradebooks
-  keep working. A question in one cell is a code cell that is both a solution and a grade cell *and* has the
-  `AUTOGRADER TESTS` line; without the line it is an ordinary manually graded cell.
-- **New configuration**, all with defaults that keep the old behaviour except where noted:
-
-  | Option | Meaning |
-  |---|---|
-  | `SaveAutoGrades.unparseable_output`, `Validator.unparseable_output` | `full` (default), `manual` or `zero` for an unusable score |
-  | `SaveAutoGrades.fail_on_stderr`, `Validator.fail_on_stderr` | `True` (default) |
-  | `LimitOutput.max_stderr_lines` | 100; `max_lines` now only applies to stdout |
-  | `Validator.duplicated_warning` | the warning about pasted copies |
-  | `LateSubmissionPlugin`: `percent_per_day`, `percent_per_hour`, `penalty_percent`, `max_penalty_percent`, `grace_period`, `penalty_base` | see `docs/source/plugins/late-plugin.rst` |
-  | `SplitCells.tests_delimiter` | `AUTOGRADER TESTS` |
-  | `FormgradeExtension.notebook_template` | your own template for the "+ notebook" button |
-  | `ClearSolutions.code_stub` | has a default for the language `sage` |
-  | JupyterLab settings `@jupyter/nbgrader:cell-badges` and `:paste-guard` | `enabled` |
-
-- **Behaviour changes**: a score above the maximum is capped instead of raising; `False` gives 0 and `np.float64(x)`
-  gives `x` (they used to give full credit); a manual score outside `[0, max]` is refused (400);
-  "Mark Solution Region" on a plain code cell makes an autograded question; the Create Assignment sidebar
-  is gone (the command `nbgrader:open-create-assignment` now turns the "Create assignment" mode on and off).
-- **New HTTP endpoints** of the formgrader: `POST /formgrader/api/assignment/<id>` (creates only),
-  `POST .../assignment/<id>/notebook`, `POST /formgrader/api/preview_student_version` and
-  `POST /formgrader/api/update_notebook_metadata`; the assignment and submission models gained fields
-  (`stage`, `next_step`, `late_submission_penalty`, `final_score`, ...).
-- New Python modules: `nbgrader.grading`, `nbgrader.latepenalty`, `nbgrader.preview`, `nbgrader.starter`,
-  `nbgrader.metadata_update` and the preprocessor `SplitCells`, which runs first in `generate_assignment` and
-  `generate_solution`.
-
-### Status
-
-The Python side is covered by tests (the new tests are in `nbgrader/tests`; the end-to-end ones run
-`generate_assignment` and `autograde`, with a real SageMath kernel for the exam template, which is not part of
-the test suite). The JupyterLab interface was exercised by hand in JupyterLab 4.2 with a headless browser.
-**Not checked**: Notebook 7, dark themes, and the Playwright/galata UI tests, which were updated
-or rewritten for the new interface but have **not been run**. The clickable multiple choice box, the badges and
-the popups are new code: please report anything that misbehaves.
+---
 
 ## Installation
 
-This fork is installed from source (the JupyterLab extensions are compiled when it is installed, so Node.js is
-needed), as described in the
-[developer installation guide](https://nbgrader.readthedocs.io/en/latest/contributor_guide/installation_developer.html)
-of nbgrader:
+**You need:** Python 3.11 or later, and [Node.js](https://nodejs.org/) (only while installing: the JupyterLab extension is
+compiled). JupyterLab (4.2 or later) and Notebook 7 are installed for you. If you use SageMath notebooks, the Sage
+kernel must be available to Jupyter.
+
+Use a **new environment**: this fork replaces the original nbgrader if both are installed in the same one.
 
 ```
-git clone https://github.com/mmasdeu/nbgrader
-cd nbgrader
-git checkout plan-implementation
-
-# with an environment that has Python and Node.js, for example
+# an environment with Python and Node.js, for example with conda/mamba
 mamba create -n nbgrader -c conda-forge python nodejs -y
 mamba activate nbgrader
 
-pip install -e ".[dev,docs,tests]"
+git clone https://github.com/mmasdeu/nbgrader
+cd nbgrader
+git checkout plan-implementation
+pip install .
 ```
 
-After editing the TypeScript or the style sheets, run `jlpm build` and reload JupyterLab. If you already have a
-gradebook, run `nbgrader db upgrade` once (see [Upgrading](#upgrading-and-compatibility)). For the general use of
-nbgrader (courses, the exchange, configuration) the
-[User Guide](https://nbgrader.readthedocs.io/en/latest/user_guide/installation.html) of the original applies, except for
-the parts that this fork changes.
+`pip install .` compiles the extensions and enables them (it takes a few minutes the first time). Check it:
 
-## Contributing
-Please see the [contributing guidelines and documentation](https://nbgrader.readthedocs.io/en/latest/contributor_guide/overview.html).
+```
+nbgrader --version                    # nbgrader version 0.9.6
+jupyter labextension list             # @jupyter/nbgrader ... enabled OK
+jupyter server extension list         # nbgrader, and nbgrader.server_extensions.formgrader ... enabled
+```
 
-If you want to develop features for nbgrader, please follow the
-[development installation instructions](https://nbgrader.readthedocs.io/en/latest/contributor_guide/installation_developer.html).
-The reasons for each change in this fork are in `ITEM_1.md` to `ITEM_31.md`, and the plan they come from is `PLAN.md`.
+**Students** need this version too, in the environment where they work, if they should see the clickable options of
+multiple choice questions and the protection against pasted cells (without it, those cells still work, as plain code cells).
+
+**Existing courses work as they are.** A gradebook (`gradebook.db`) from the original nbgrader is upgraded the first time
+this version opens it, after copying it to `gradebook.db.bak-<old revision>-<date>` next to it (a database that is not
+SQLite is left alone with a warning: back it up and run `nbgrader db upgrade`). Notebooks and submissions with metadata
+of an older version of the format are used as they are; `nbgrader update` is no longer needed (see
+[Compatibility](#compatibility)). After the upgrade, do not expect the original nbgrader to open that gradebook again:
+use the copy for that.
+
+For development (editable install, tests) see [Development](#development).
+
+---
+
+## Quick start
+
+A *course* is a folder. nbgrader reads its configuration (`nbgrader_config.py`) from the folder where you start
+JupyterLab, and keeps there the sources, the generated assignments, the submissions and the gradebook.
+
+### 1. Open the course
+
+```
+mkdir AlgebraLineal && cd AlgebraLineal
+jupyter lab
+```
+
+In JupyterLab, the **Nbgrader** menu has the nbgrader tools. **Nbgrader → Formgrader** opens the formgrader.
+
+*At the UAB (or any Moodle course):* first choose **Nbgrader → Set Up the Course for Moodle…**. It writes the
+configuration, the header that every notebook gets (name, last name and NIU of the student) and a guide, in Catalan,
+Spanish or English, and nothing is ever deleted. See [Moodle](#moodle).
+
+### 2. Create an assignment
+
+In the formgrader, **+ Add new assignment…** (no spaces in the name; the pencil sets the due date, with a time-zone picker).
+Click the **+ notebook** button of the row to add a notebook: an *example* (one cell of each kind), an *empty* one, or a
+complete *exam* (five SageMath problems; also in Catalan).
+
+Open the notebook (click the name of the assignment, then the notebook).
+
+### 3. Mark the cells
+
+Press **Create assignment** in the notebook toolbar. Every cell gets a **badge**; click it to choose the type, the ID and
+the points of the cell ([the types](#question-types)). Cells that are worth points show them in large type in the left
+margin, the toolbar shows the total and the problems found, and the cells are tinted by type. A question in one cell looks
+like this:
+
+```python
+def double(x):
+    ### BEGIN SOLUTION
+    return 2 * x
+    ### END SOLUTION
+
+### AUTOGRADER TESTS
+assert double(2) == 4
+### BEGIN HIDDEN TESTS
+assert double(-1) == -2
+### END HIDDEN TESTS
+```
+
+The **Student view** button shows the notebook as the students will get it.
+
+### 4. Generate and distribute
+
+In the formgrader, **Generate** creates the student version in `release/<assignment>/` and shows a summary (cells, points,
+hidden tests). Then give it to the students, in one of these ways:
+
+- **Moodle:** the button **Moodle: download** gives the notebook to upload to the Campus Virtual.
+- **The nbgrader exchange** (a shared folder, `c.Exchange.root`, by default `/usr/local/share/nbgrader/exchange`, which must
+  exist and be writable): **Release**; students use the *Assignment List* of JupyterLab to fetch, validate and submit.
+  See the original documentation for the exchange on a shared server.
+- **By hand:** hand out the files of `release/<assignment>/`; put the submissions in
+  `submitted/<student id>/<assignment>/`.
+
+### 5. Collect, grade, give back
+
+1. **Collect** the submissions: **Collect** (exchange), **Moodle: import** (the zip and the worksheet that Moodle
+   gives), or by hand as above.
+2. The *Next Step* of the row opens the list of submissions: **Autograde all** grades all of them (one after the other, with
+   the progress). Students are added to the gradebook in *Manage Students*; the Moodle import adds them itself.
+3. Grade by hand what needs it (written answers and tasks), in the formgrader: the score of a late submission is shown
+   with its penalty.
+4. **Generate feedback**, and give it back: **Release feedback** (exchange), **Moodle: export** (it also generates the
+   feedback), or `nbgrader export` for a CSV of the grades.
+
+---
+
+## Writing assignments
+
+### Question types
+
+Choose the type in the popup of the badge, or with the palette commands *Set Cell Type: …*.
+
+| Type | What it is |
+|---|---|
+| **Autograded question** | The answer **and its tests in one cell**: a code cell with the answer first (with its solution region), then a line `### AUTOGRADER TESTS`, then the tests. For the students `generate_assignment` splits it into two cells: an autograded answer and the locked tests (ID `<id>-tests`, so that ID must be free). |
+| **Multiple choice question** (Python and Sage) | A single cell with a Markdown question (rendered, editable in place), the options and the tests. Students click an option; the instructor clicks the correct one. A wrong answer can **cost points** (see [Grading](#grading)). |
+| **Manually graded answer** | The students edit the cell and you give it points by hand. For a Markdown cell the question and the answer can be **one cell**: the answer goes between `<!-- BEGIN SOLUTION -->` and `<!-- END SOLUTION -->` (invisible when rendered), and the students get the question and "YOUR ANSWER HERE". |
+| **Manually graded task** | A locked Markdown cell that describes a task for which the students use cells of their own. In the popup it is the *Manually graded answer* with "Students answer: in cells of their own". |
+| Autograded answer / Autograded tests | The two halves as separate cells, when you need an answer with several tests cells, each with its own points. |
+| Read-only | Students see it, and changes are discarded. |
+
+### Markers
+
+| Marker | Where | Effect |
+|---|---|---|
+| `### BEGIN SOLUTION` … `### END SOLUTION` | answer cells | replaced by a stub (`# YOUR CODE HERE` and `raise NotImplementedError()`; `YOUR ANSWER HERE` in text) |
+| `### BEGIN HIDDEN TESTS` … `### END HIDDEN TESTS` | tests cells | removed from the student version, run when grading |
+| `### AUTOGRADER TESTS` | question cells | separates the answer from the tests |
+
+The comment prefix follows the language (`###`, `//` for JavaScript-like languages, `%` for MATLAB/Octave); only the words
+matter. **Mark Solution Region** and **Mark Hidden Tests** (palette and cell menu) wrap the selected lines.
+**Add Autograded / Written / Multiple Choice Question** and **Add Task** insert a whole question.
+
+### While you write
+
+- IDs are readable (`loops-tests`, from the heading above the cell and its type); a pasted cell that would repeat an ID
+  gets a new one.
+- Problems are marked in red and listed in the toolbar: repeated or invalid IDs, missing points, regions that do not close,
+  a question without tests, ... A dialog lists all the errors when the notebook is saved.
+- Old notebook metadata (an old schema version) can be updated with one click.
+
+### Multiple choice questions in detail
+
+The cell holds the question (Markdown, in comments), the options, the answer and the tests; nothing is stored in the
+metadata. The correct answer and the penalty are in the solution region and the hidden tests, so they never reach the
+students. In the popup you set the options (2 to 10, one per line), the correct one, the points and
+**what a wrong answer costs**, as a fraction of the points: by default `1/(n-1)` for `n` options, so that guessing is worth
+nothing on average (0 for no penalty). No answer, or an answer that is not an option, gets 0.
+
+![A multiple choice question, as the instructor writes it and as the student sees it](nbgrader/docs/source/user_guide/images/fork_multiple_choice.png "A multiple choice question, as the instructor writes it (left) and as the student sees it (right)")
+
+---
+
+## Grading
+
+- **Autograded cells.** A tests cell gets its points if it runs without error. It can give **partial credit**: end the
+  cell with a number, or use the helpers (they need only the standard library, so they work in any student kernel):
+
+  ```python
+  from nbgrader.grading import checks
+
+  with checks(4) as c:                      # the cell is worth 4 points
+      c.check("f(0) is 0", f(0) == 0)
+      c.check("f(1) is 2", f(1) == 2)
+      c.check("f(-1) is -2", f(-1) == -2, weight=2)
+  ```
+
+  This prints which checks passed and gives the corresponding fraction of the points. A score can also be given with the
+  MIME type `application/vnd.nbgrader.score+json`, as `{"score": 1.5}` or `{"fraction": 0.5}` (a fraction of the points).
+- **Negative scores.** A score given in that way can be negative, down to minus the points of the cell: that is how a wrong
+  answer costs points. A negative number that a cell only displays is still an unusable output.
+- **Unusable output** (not a number, ...) is handled as set by `unparseable_output`: `full` (the default), `manual` (the
+  cell is left for you to grade) or `zero`. A score above the maximum is capped. `True` is full credit and `False` none.
+- **Errors and stderr.** An error gives 0. Output on stderr also counts as a failure unless `fail_on_stderr` is `False`.
+  stdout and stderr are limited separately, so a flood on stdout cannot hide a failure.
+- **No response.** A solution cell that the student left as received, or changed only in whitespace, is "No response".
+- **Late submissions.** Set the due date of the assignment, and the method in `nbgrader_config.py`:
+
+  ```python
+  c.LateSubmissionPlugin.penalty_method = 'percent_per_day'   # none, zero, percent_per_day, percent_per_hour
+  c.LateSubmissionPlugin.penalty_percent = 10                  # per day (or hour); any part of a period counts
+  c.LateSubmissionPlugin.max_penalty_percent = 100
+  c.LateSubmissionPlugin.grace_period = 0                      # seconds
+  c.LateSubmissionPlugin.penalty_base = 'score'                # or 'max_score'
+  ```
+
+  The penalty is recomputed from the **current** score, so manual grades are included, and the formgrader shows the penalty
+  and the final score.
+- **Manual scores** typed in the formgrader are checked by the server (between 0 and the maximum).
+- **Pasted cells.** When students copy and paste cells, `autograde` grades the **original** cell (found by its cell `id`;
+  if that is not possible, the one the student changed), turns the copies into ordinary cells with a note, and, for answer
+  cells, adds a comment and flags the submission for **manual review**. `validate` warns the student, and in JupyterLab a
+  pasted copy of a graded cell is turned into an ordinary cell at once.
+
+![Formgrader](nbgrader/docs/source/user_guide/images/fork_formgrader.png "The formgrader: the Next Step column")
+
+---
+
+## Moodle
+
+Moodle has no way of giving the submissions to another program, so the files are moved by hand: you download two files from
+the assignment of Moodle and upload two files with the grades. nbgrader reads and writes those files, so that everything
+else is done in the browser. (This replaces the scripts of
+[moodle_nbgrader](https://github.com/mmasdeu/moodle_nbgrader).)
+
+**Set up** (once per course): **Nbgrader → Set Up the Course for Moodle…**, or `nbgrader moodle_init FOLDER`
+(`--language=ca|es|en`; Catalan is the default). It writes `nbgrader_config.py` (with `c.FormgradeExtension.moodle = True`),
+`source/header.ipynb`, `imports/` and a `README.md` with these steps. If the configuration or the header exist, nothing is
+changed unless you ask (*Replace* / `--force`), and only those two files are replaced.
+
+**For each assignment:**
+
+1. Generate it; **Moodle: download** gives the student version, to upload to Moodle.
+2. When the work is in, download from the assignment of Moodle the submissions (*Download all submissions*, **not in
+   folders**) and the grading worksheet (*Download grading worksheet*). In the settings of the assignment, switch on
+   *Offline grading worksheet* and *Feedback files*.
+3. **Moodle: import**: choose the zip and the worksheet. You can read the time of each submission from the worksheet (so
+   late penalties work) and give its time zone. Command line: `nbgrader moodle_collect ASSIGNMENT` with the files as
+   `imports/ASSIGNMENT.zip` and `.csv` (`--zip`, `--csv`, `--timestamps=sheet`, `--timezone`).
+4. *Autograde submissions* → **Autograde all**; grade by hand if needed.
+5. **Moodle: export** (it generates the feedback first) and download `ASSIGNMENT.csv` and `ASSIGNMENT_feedback.zip`; upload
+   them to Moodle as *Upload grading worksheet* and *Upload multiple feedback files in a zip*. Command line:
+   `nbgrader moodle_export ASSIGNMENT` (`--decimal=,` for decimal commas).
+
+**Details.** The student ID is the first 7 characters of the column *ID number* (the NIU). A notebook is collected under the
+name of the assignment's notebook, whatever the student called the file; of several uploads, the most recent counts.
+Everybody in the worksheet is added to the gradebook. The grade written is the score **after the late penalty** and never
+below 0 (Moodle takes no negative grades; the log says when it happens). The columns of the worksheet are recognised in
+Catalan, Spanish and English, and other names can be given (`MoodleCollector.column_names`, `MoodleExportPlugin.column_names`;
+the error message lists the columns it found). The full guide is in
+[nbgrader/docs/source/user_guide/moodle.rst](nbgrader/docs/source/user_guide/moodle.rst).
+
+> **Check the first real export.** The Moodle part was tested with files that imitate those of the Campus Virtual, not with a
+> real export. Check, in this order: the names of the columns (the Catalan ones come from `moodle_nbgrader`; the Spanish and
+> English ones are Moodle's from memory), that the NIU is at the start of *ID number*, the format of the dates in
+> *Last modified (submission)* (`--debug` shows how each was read; the times are not used unless you ask), the decimal
+> separator, and that Moodle accepts the zip of feedback. `ITEM_32.md` has the details.
+
+---
+
+## Differences from the original
+
+For people who know nbgrader 0.9.6. Everything not listed works as before: the formgrader, the assignment list, the exchange,
+the gradebook, the command line tools, the metadata (schema version 3) and the existing notebooks and assignments.
+
+### Writing assignments
+
+| Original | This fork |
+|---|---|
+| A **Create Assignment panel** in the right sidebar, with a list of the cells | **Gone.** Badge, popup and tint on each cell; a **Create assignment** toolbar toggle that gives a badge to every cell; points in the margin; a toolbar summary of points and problems. The command `nbgrader:open-create-assignment` now toggles that mode. |
+| An autograded answer and its tests are two cells | They can be **one cell** (type *Autograded question*, `### AUTOGRADER TESTS`); new preprocessor `SplitCells` runs first in `generate_assignment` and `generate_solution`. The two-cell types are still there. |
+| No multiple choice | **Multiple choice question** type, with clickable options and optional negative marks. |
+| A written question needs a question cell and an answer cell | The two can be **one Markdown cell** (answer in `<!-- BEGIN SOLUTION -->` comments). |
+| Manually graded answer and task are separate types | One entry, *Manually graded answer*, with a choice of where the students answer. |
+| Random cell IDs (`cell-8c05...`) | Readable IDs from the surrounding heading and the type. |
+| Problems found at `generate_assignment` | Checked **while editing**, listed in the toolbar, all the errors in one dialog on save. |
+| Outdated metadata: run `nbgrader update` | **Update now** button (the metadata is updated in memory; save to keep it). |
+| No way to see the student notebook before generating | **Student view** (toolbar and command), with maths rendered by a bundled MathJax. |
+| An empty folder for a new assignment | **+ notebook** button with templates (example, empty, exams in English and Catalan). |
+| Mark solution regions by typing the markers | Commands **Mark Solution Region / Mark Hidden Tests**, and **Add … Question** commands. |
+
+### Grading
+
+| Original | This fork |
+|---|---|
+| A tests cell that returns more than its points aborts the autograding of that student | The score is capped. |
+| `False` or `np.float64(x)` as the result of a cell gives full credit | `False` is 0, `np.float64(x)` is `x`. |
+| An unusable output gives full credit (with a warning) | Same by default, but `unparseable_output` can be `manual` or `zero`. |
+| stderr output counts as a failure, `max_lines` limits all output | `fail_on_stderr` option; stdout and stderr limited separately (`max_stderr_lines`). |
+| Partial credit by printing a number | Also `nbgrader.grading.checks`, `partial_credit`, the score MIME type with `fraction`, and **negative scores**. |
+| Late penalty calculated when autograding | Recalculated from the current score (formgrader, feedback, exports); new methods `percent_per_day` and `percent_per_hour` with cap, grace period and base; the formgrader shows penalty and final score. |
+| Pasted copies of graded cells can make `autograde` reject the submission | The original is graded, copies become ordinary cells, the submission is flagged; `validate` warns; JupyterLab fixes pasted cells at once. |
+| Solution cell edited only in whitespace is graded | It is "No response". |
+| Manual scores are not validated by the server | Refused (HTTP 400) outside `[0, max]`. |
+
+### Formgrader and the rest
+
+| Original | This fork |
+|---|---|
+| Icons for each step | Also a **Next Step** column (stage of each assignment and a button for what comes next), tooltips, a summary after Generate. |
+| Autograde one student at a time, or all from the terminal | **Autograde all** on the submissions page, with progress. |
+| Free-text due-date time zone; duplicate assignment names can be created | **Time-zone picker** with a live confirmation; names validated, duplicates refused. |
+| Collect from an exchange or `zip_collect` | Also **`moodle_collect`, `moodle_export`, `moodle_init`**, formgrader buttons and a JupyterLab menu entry for Moodle. |
+| Jupyter's orange and blue | A **purple** colour scheme, so this fork is not mistaken for the original. |
+| `ClearSolutions.code_stub` without Sage | Default stub for the language `sage`. |
+
+### Compatibility
+
+- **Gradebooks are upgraded automatically** (the table of source cells has a new column, `cell_uid`): the first time a
+  SQLite gradebook of an earlier version is opened it is copied to `gradebook.db.bak-<revision>-<date>` and upgraded. A
+  gradebook that is newer than this nbgrader is left alone. `nbgrader db upgrade` still exists.
+- **Old notebooks need no `nbgrader update`.** Source notebooks, submissions and notebooks to validate whose nbgrader
+  metadata is of an older version (0, 1 or 2) are upgraded **in memory** by a first step of `generate_assignment`,
+  `generate_solution`, `autograde`, `generate_feedback` and `validate`; the file that was read is never changed, and what is
+  written has the current format. (`nbgrader update` still updates a file, and JupyterLab offers it, as optional, when you open one.)
+- A notebook with one-cell questions needs this fork's `generate_assignment`: the original would treat such a cell as a
+  manually graded one and leave the delimiter line in the student version. The **generated** student notebooks are ordinary
+  nbgrader notebooks and work with any nbgrader.
+- Everything else of an existing course keeps working. Behaviour changes: the score and the `False`/NumPy cases above; the Create Assignment sidebar and its panel are gone;
+  *Mark Solution Region* on a plain code cell makes an autograded question.
+- New formgrader HTTP endpoints: `POST /formgrader/api/assignment/<id>` (creates only), `…/assignment/<id>/notebook`,
+  `…/preview_student_version`, `…/update_notebook_metadata`, `…/moodle_setup` and `…/moodle/<id>/…`. The assignment and
+  submission models have new fields (`stage`, `next_step`, `late_submission_penalty`, `final_score`, …).
+- New Python modules: `nbgrader.grading`, `nbgrader.latepenalty`, `nbgrader.preview`, `nbgrader.starter`,
+  `nbgrader.metadata_update`, `nbgrader.moodle`, and the preprocessor `SplitCells`.
+
+The reasons for each change, what was tested and what was not, are in `ITEM_1.md` to `ITEM_33.md`; `PLAN.md` is the plan
+they come from.
+
+---
+
+## Configuration
+
+All options have defaults that keep the original behaviour unless noted. Put them in `nbgrader_config.py` in the course folder.
+
+| Option | Meaning |
+|---|---|
+| `SaveAutoGrades.unparseable_output`, `Validator.unparseable_output` | `full` (default), `manual` or `zero`, for an unusable score. Set both the same. |
+| `SaveAutoGrades.fail_on_stderr`, `Validator.fail_on_stderr` | `True` (default): output on stderr is a failure |
+| `LimitOutput.max_stderr_lines` | 100 (`-1` for no limit); `max_lines` now limits stdout only |
+| `Validator.duplicated_warning` | the warning about pasted copies |
+| `LateSubmissionPlugin.penalty_method` and `penalty_percent`, `max_penalty_percent`, `grace_period`, `penalty_base` | see [Grading](#grading) and `nbgrader/docs/source/plugins/late-plugin.rst` |
+| `SplitCells.tests_delimiter` | `AUTOGRADER TESTS` |
+| `FormgradeExtension.notebook_template` | a notebook file for the "+ notebook" button (template `custom`) |
+| `FormgradeExtension.moodle` | `False` by default; `True` shows the Moodle buttons (`moodle_init` sets it) |
+| `MoodleCollector.timestamp_source`, `.timezone`, `.student_id_chars`, `.column_names` | `none` (default) or `sheet`; `Europe/Madrid`; 7; names of the worksheet columns |
+| `MoodleExportPlugin.decimal_separator`, `.feedback`, `.update_max_grade`, `.column_names` | `.`; `True`; `True`; names of the worksheet columns |
+| JupyterLab settings `@jupyter/nbgrader:cell-badges` and `@jupyter/nbgrader:paste-guard` | `enabled` (default `true`) |
+
+---
+
+## Status and limits
+
+- The Python side has tests (`nbgrader/tests`), including end-to-end runs of `generate_assignment` → `autograde` →
+  export, with invented Moodle files and, by hand, a real SageMath kernel for the exam templates.
+- The JupyterLab interface (badges, popup, Student view, multiple choice, the Moodle buttons and the course setup) was
+  exercised by hand in JupyterLab 4.2 with a headless browser. **Not checked:** Notebook 7, dark themes, and the Playwright
+  (galata) UI tests, which were rewritten for the new interface but **have not been run**.
+- Multiple choice questions are for Python and Sage notebooks; one correct option, all or nothing (apart from the penalty).
+- A fresh `pip install .` from a clone was checked (JupyterLab 4.7, Notebook 7.7), but the interface was developed against
+  JupyterLab 4.2.
+- Please report anything that misbehaves at <https://github.com/mmasdeu/nbgrader/issues>.
+
+---
+
+## Development
+
+```
+pip install -e ".[tests]"              # editable install (builds the extension)
+jlpm build                             # after editing src/ or style/, then reload JupyterLab
+jlpm watch                             # rebuild while editing
+
+pytest nbgrader/tests/apps/test_moodle.py          # a part of the tests; the whole suite is long
+npx tsc --noEmit -p .                              # type-check the TypeScript
+npx playwright test create_assignment_             # the pure (no browser) specs
+```
+
+If another nbgrader is installed in the same environment, tools that nbgrader starts (such as `alembic`) can import
+that one instead of the clone: run the tests with `PYTHONPATH=$PWD`.
+
+The notebooks of the exam templates are `nbgrader/starter_notebooks/`. The documentation sources are in
+`nbgrader/docs/source` (`pip install -e ".[docs]"`); the user guide page for Moodle is `user_guide/moodle.rst`.
+Contributing to the original: [its guidelines](https://nbgrader.readthedocs.io/en/latest/contributor_guide/overview.html).
+
+## Credits and license
+
+nbgrader is made by [Project Jupyter](https://jupyter.org/) and its contributors; this fork builds on version 0.9.6 and keeps
+its [BSD license](LICENSE). To cite nbgrader, cite the original: <https://doi.org/10.21105/jose.00032>. The Moodle part
+continues the work of [johnhw/moodle_nbgrader](https://github.com/johnhw/moodle_nbgrader) and
+[mmasdeu/moodle_nbgrader](https://github.com/mmasdeu/moodle_nbgrader).
