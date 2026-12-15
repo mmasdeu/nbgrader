@@ -69,13 +69,14 @@ class TestNbGraderUpdate(BaseTestApp):
         run_nbgrader(["db", "student", "add", "bar", "--db", db])
 
         self._copy_file(join("files", "test-v0.ipynb"), join(course_dir, "source", "ps1", "p1.ipynb"))
-        run_nbgrader(["generate_assignment", "ps1", "--db", db], retcode=1)
-
-        # now update the metadata
-        run_nbgrader(["update", course_dir])
-
-        # now assign should suceed
+        # old metadata is upgraded in memory: generating works without updating the files...
         run_nbgrader(["generate_assignment", "ps1", "--db", db])
+        with open(join(course_dir, "source", "ps1", "p1.ipynb")) as fh:
+            assert '"schema_version"' not in fh.read()          # ... which are left as they were
+
+        # updating the files still works, and generating again too
+        run_nbgrader(["update", course_dir])
+        run_nbgrader(["generate_assignment", "ps1", "--db", db, "--force"])
 
     def test_update_autograde(self, db, course_dir):
         run_nbgrader(["db", "assignment", "add", "ps1", "--db", db])
@@ -85,15 +86,12 @@ class TestNbGraderUpdate(BaseTestApp):
         self._copy_file(join("files", "test.ipynb"), join(course_dir, "source", "ps1", "p1.ipynb"))
         run_nbgrader(["generate_assignment", "ps1", "--db", db])
 
-        # autograde should fail on old metadata, too
+        # autograde works on old metadata, too (upgraded in memory)
         self._copy_file(join("files", "test-v0.ipynb"), join(course_dir, "submitted", "foo", "ps1", "p1.ipynb"))
-        run_nbgrader(["autograde", "ps1", "--db", db], retcode=1)
-
-        # now update the metadata
-        run_nbgrader(["update", course_dir])
-
-        # now autograde should suceed
         run_nbgrader(["autograde", "ps1", "--db", db])
+
+        # updating the files still works (the autograded files are read only: only the submissions are updated)
+        run_nbgrader(["update", join(course_dir, "submitted")])
 
     def test_update_autograde_old_assign(self, db, course_dir):
         run_nbgrader(["db", "assignment", "add", "ps1", "--db", db])
@@ -103,12 +101,10 @@ class TestNbGraderUpdate(BaseTestApp):
         self._copy_file(join("files", "test-v0.ipynb"), join(course_dir, "source", "ps1", "p1.ipynb"))
         run_nbgrader(["generate_assignment", "ps1", "--db", db, "--CheckCellMetadata.enabled=False"])
 
-        # autograde should fail on old metadata, too
+        # autograde works on old metadata, too (upgraded in memory)
         self._copy_file(join(course_dir, "release", "ps1", "p1.ipynb"), join(course_dir, "submitted", "foo", "ps1", "p1.ipynb"))
-        run_nbgrader(["autograde", "ps1", "--db", db], retcode=1)
-
-        # now update the metadata
-        run_nbgrader(["update", join(course_dir, "submitted")])
-
-        # now autograde should suceed
         run_nbgrader(["autograde", "ps1", "--db", db])
+
+        # updating the files still works, and autograding again too
+        run_nbgrader(["update", join(course_dir, "submitted")])
+        run_nbgrader(["autograde", "ps1", "--db", db, "--force"])

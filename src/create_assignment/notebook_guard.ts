@@ -167,16 +167,17 @@ export class NotebookGuard implements IDisposable {
     const body = document.createElement('div');
     const intro = document.createElement('p');
     intro.innerText =
-      `At least one cell has an old version (${version}) of the ` +
-      'nbgrader metadata. It can be updated now (save the notebook afterwards), ' +
-      'or from the command line, after backing up this notebook, with: ';
+      `At least one cell has an old version (${version}) of the nbgrader metadata. This is optional: ` +
+      'nbgrader generate_assignment, autograde and validate use the notebook as it is (the file is not changed). ' +
+      'To update the metadata in this notebook, press "Update now" (and save), or from the command line, ' +
+      'after backing up this notebook, run: ';
     const code = document.createElement('code');
     code.innerText = `nbgrader update ${notebookPath}`;
     intro.appendChild(code);
     body.appendChild(intro);
     const updateButton = Dialog.createButton({ label: 'Update now' });
     showErrorDialog({
-      title: 'Outdated schema version',
+      title: 'Old nbgrader metadata',
       body: new Widget({ node: body }),
       buttons: [Dialog.cancelButton({ label: 'Not now' }), updateButton]
     }).then(result => {

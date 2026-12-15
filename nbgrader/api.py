@@ -2,6 +2,7 @@ from __future__ import division
 
 from . import utils
 
+import logging
 import datetime
 import subprocess as sp
 
@@ -20,7 +21,7 @@ from sqlalchemy.ext.declarative import declared_attr
 from tornado.log import app_log
 
 from uuid import uuid4
-from .dbutil import _temp_alembic_ini
+from .dbutil import _temp_alembic_ini, upgrade_if_needed
 from typing import List, Any, Optional, Union
 from .auth import Authenticator
 
@@ -1313,6 +1314,16 @@ class Gradebook(object):
             self.db.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL);"))
             self.db.execute(text("INSERT INTO alembic_version (version_num) VALUES ('{}');".format(alembic_version)))
             self.db.commit()
+
+        if db_exists:
+            # a gradebook from an earlier nbgrader is brought up to date (after making a copy of it)
+            with self.engine.connect() as connection:
+                upgraded = upgrade_if_needed(db_url, connection, logging.getLogger("nbgrader"))
+            if upgraded:
+                self.db.remove()
+                self.engine.dispose()
+                self.engine = create_engine(db_url, echo=False, future=True)
+                self.db = scoped_session(sessionmaker(autoflush=True, bind=self.engine, future=True))
 
         self.check_course(course_id=course_id)
         self.course_id = course_id

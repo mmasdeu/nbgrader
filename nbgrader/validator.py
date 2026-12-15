@@ -336,6 +336,10 @@ class Validator(LoggingConfigurable):
         with utils.chdir(dirname):
             nb = read_nb(basename, as_version=current_nbformat)
 
+        # a notebook with metadata of an earlier nbgrader is validated as it is (the file is not changed)
+        from .preprocessors.upgrademetadata import upgrade_notebook
+        upgrade_notebook(nb)
+
         type_changed = self._get_type_changed_cells(nb)
         if len(type_changed) > 0:
             results = {}

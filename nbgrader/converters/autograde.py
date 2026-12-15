@@ -8,6 +8,7 @@ from nbconvert.preprocessors import ClearMetadataPreprocessor
 
 from .base import BaseConverter, NbGraderException
 from ..preprocessors import (
+    UpgradeMetadata,
     AssignLatePenalties, ClearOutput, DeduplicateIds, OverwriteCells, SaveAutoGrades,
     Execute, LimitOutput, OverwriteKernelspec, CheckCellMetadata, IgnorePattern)
 from ..api import Gradebook, MissingEntry
@@ -178,6 +179,8 @@ class Autograde(BaseConverter):
         else:
             preprocessors = self.autograde_preprocessors
 
+        # submissions of an assignment from an earlier version of nbgrader are used as they are
+        self.exporter.register_preprocessor(UpgradeMetadata)
         for pp in preprocessors:
             self.exporter.register_preprocessor(pp)
 

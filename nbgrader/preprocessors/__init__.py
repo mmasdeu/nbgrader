@@ -1,5 +1,6 @@
 from .base import NbGraderPreprocessor
 from .headerfooter import IncludeHeaderFooter
+from .upgrademetadata import UpgradeMetadata
 from .splitcells import SplitCells
 from .lockcells import LockCells
 from .clearsolutions import ClearSolutions
@@ -23,6 +24,7 @@ from .ignorepattern import IgnorePattern
 __all__ = [
     "AssignLatePenalties",
     "IncludeHeaderFooter",
+    "UpgradeMetadata",
     "SplitCells",
     "LockCells",
     "ClearSolutions",

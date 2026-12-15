@@ -18,6 +18,7 @@ from ..coursedir import CourseDirectory
 from ..utils import find_all_files, rmtree, remove
 from ..preprocessors.execute import UnresponsiveKernelError
 from ..nbgraderformat import SchemaTooOldError, SchemaTooNewError
+from ..preprocessors.upgrademetadata import UpgradeMetadata
 import typing
 from nbconvert.exporters.exporter import ResourcesDict
 
@@ -124,6 +125,8 @@ class BaseConverter(LoggingConfigurable):
         self.init_notebooks()
         self.writer = FilesWriter(parent=self, config=self.config)
         self.exporter = self.exporter_class(parent=self, config=self.config)
+        # notebooks of an earlier version of nbgrader are used as they are (always first, whatever the configuration)
+        self.exporter.register_preprocessor(UpgradeMetadata)
         for pp in self.preprocessors:
             self.exporter.register_preprocessor(pp)
         currdir = os.getcwd()
