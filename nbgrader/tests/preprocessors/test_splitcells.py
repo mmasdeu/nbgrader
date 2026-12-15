@@ -2,6 +2,7 @@ import pytest
 
 from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
 
+from ...choice import CHOICE_HEADER
 from ...preprocessors import SplitCells
 from .base import BaseTestPreprocessor
 from .. import create_grade_and_solution_cell, create_grade_cell
@@ -83,3 +84,45 @@ class TestSplitCells(BaseTestPreprocessor):
         nb = new_notebook(cells=[cell])
         nb, _ = preprocessor.preprocess(nb, {})
         assert nb.cells[0].metadata["tags"] == ["x"] and nb.cells[1].metadata["tags"] == ["x"]
+
+
+CHOICE = (
+    CHOICE_HEADER + "\n# Which is **bold**?\n#\n# And $x$.\n#   A) one\n#   B) two\nanswer = None\n"
+    "### BEGIN SOLUTION\nanswer = \"B\"\n### END SOLUTION\n\n### AUTOGRADER TESTS\nassert answer in (\"A\", \"B\")")
+
+
+class TestMultipleChoice(BaseTestPreprocessor):
+
+    def test_the_question_is_a_cell_of_its_own(self):
+        nb = new_notebook(cells=[_cell(CHOICE, "mc")])
+        nb, _ = SplitCells().preprocess(nb, {})
+        question, answer, tests = nb.cells
+        assert question.cell_type == "markdown" and question.source == "Which is **bold**?\n\nAnd $x$."
+        assert question.metadata.nbgrader == {
+            "schema_version": 3, "grade_id": "mc-question", "solution": False, "grade": False, "locked": True}
+        assert question["id"] == "cellid1-question"
+        # not repeated in the answer, which keeps the header and the options
+        assert answer.source.split("\n")[0] == CHOICE_HEADER
+        assert "bold" not in answer.source and "#   A) one" in answer.source and "answer = None" in answer.source
+        assert answer.metadata.nbgrader.grade_id == "mc" and tests.metadata.nbgrader.grade_id == "mc-tests"
+
+    def test_without_a_question_there_is_no_cell(self):
+        source = CHOICE.replace("# Which is **bold**?\n#\n# And $x$.\n", "")
+        nb, _ = SplitCells().preprocess(new_notebook(cells=[_cell(source, "mc")]), {})
+        assert [c.cell_type for c in nb.cells] == ["code", "code"]
+
+    def test_it_can_be_switched_off(self):
+        preprocessor = SplitCells()
+        preprocessor.choice_question_cell = False
+        nb, _ = preprocessor.preprocess(new_notebook(cells=[_cell(CHOICE, "mc")]), {})
+        assert [c.cell_type for c in nb.cells] == ["code", "code"]
+        assert "Which is **bold**?" in nb.cells[0].source        # the question stays where it was
+
+    def test_the_id_must_be_free(self):
+        other = create_grade_cell("assert True", "code", "mc-question", 1)
+        with pytest.raises(RuntimeError):
+            SplitCells().preprocess(new_notebook(cells=[_cell(CHOICE, "mc"), other]), {})
+
+    def test_an_ordinary_question_is_not_affected(self):
+        nb, _ = SplitCells().preprocess(new_notebook(cells=[_cell()]), {})
+        assert [c.cell_type for c in nb.cells] == ["code", "code"]

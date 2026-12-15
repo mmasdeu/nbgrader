@@ -143,4 +143,19 @@ test.describe('multiple choice questions', () => {
       expect(choiceSupported(language), language).toBe(false);
     }
   });
+
+  test('the cell with the question of a multiple choice question needs a free ID', () => {
+    const data = { schema_version: 3, grade_id: 'mc', grade: true, solution: true, locked: false, points: 1 };
+    const source = choiceCellSource(options, 1, 'Which?');
+    const taken = { cellType: 'markdown', source: 'x', nbgrader: { schema_version: 3, grade_id: 'mc-question', locked: true } };
+    const errors = (cells: any[]) =>
+      lintNotebook(cells)
+        .filter(issue => issue.severity === 'error')
+        .map(issue => issue.message);
+    expect(errors([{ cellType: 'code', source, nbgrader: data }])).toEqual([]);
+    expect(errors([{ cellType: 'code', source, nbgrader: data }, taken]).join(' ')).toContain('"mc-question"');
+    // without a question there is no such cell, so the ID is not needed
+    const bare = choiceCellSource(options, 1, '');
+    expect(errors([{ cellType: 'code', source: bare, nbgrader: data }, taken])).toEqual([]);
+  });
 });

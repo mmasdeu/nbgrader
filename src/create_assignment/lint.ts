@@ -1,3 +1,4 @@
+import { parseChoice } from './choice';
 import { splitQuestion } from './question';
 
 /**
@@ -205,6 +206,19 @@ export function lintNotebook(cells: ILintCell[], markers: IMarkers = DEFAULT_MAR
         'error',
         `The tests of this question get the ID "${testsId}", which cell ${clash + 1} already uses.`
       );
+    }
+    // a multiple choice question also gets a cell with its question, for the students
+    const choice = parseChoice(cell.source);
+    if (choice !== null && choice.question.trim() !== '') {
+      const questionId = `${data.grade_id}-question`;
+      const other = cells.findIndex((c, i) => i !== index && c.nbgrader?.grade_id === questionId);
+      if (other >= 0) {
+        add(
+          index,
+          'error',
+          `The question of this multiple choice question is a cell with the ID "${questionId}", which cell ${other + 1} already uses.`
+        );
+      }
     }
   });
 

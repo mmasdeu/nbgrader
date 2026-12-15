@@ -11,6 +11,7 @@ from nbformat.v4 import new_markdown_cell
 from traitlets.config import Configurable
 from typing import Any, Dict
 
+from .choice import CHOICE_HEADER, choice_options, choice_question  # noqa: F401 (the names were here before)
 from .preprocessors import (
     SplitCells,
     LockCells,
@@ -76,12 +77,6 @@ def _mathjax_scripts() -> str:
     return _MATHJAX_CONFIG + "<script>" + library.replace("</script", "<\\/script") + "</script>\n"
 
 
-#: The first line of the answer cell of a multiple choice question, as written by the
-#: Create assignment tool (src/create_assignment/choice.ts, HEADER).
-CHOICE_HEADER = '# Multiple choice question: set `answer` to the letter of your choice, e.g. answer = "A".'
-
-_CHOICE_OPTION = re.compile(r"^#   ([A-J])\) ?(.*)$")
-
 _CHOICE_CSS = """<style>
 .nbgrader-ChoiceBox { margin: 8px 0; padding: 10px 12px; border: 1px solid #ccc; border-radius: 6px;
   font-family: sans-serif; font-size: 14px; }
@@ -95,43 +90,6 @@ _CHOICE_CSS = """<style>
 .nbgrader-ChoiceBox-option:has(input:checked) .nbgrader-ChoiceBox-letter { color: #fff; background: #1976d2; }
 </style>
 """
-
-
-def choice_question(source: str):
-    """The question (Markdown) and the options of a multiple choice question, read
-    from the source of its answer cell, or None if the cell is not one.
-
-    The question is in the comments after the header, and the options are the last
-    lines of the comments (A), B), ... in order), as in choice.ts."""
-    lines = source.split("\n")
-    if lines[0] != CHOICE_HEADER:
-        return None
-    end = 1
-    while end < len(lines) and lines[end].startswith("#"):
-        end += 1
-    comments = lines[1:end]
-    for start in range(len(comments) - 1, -1, -1):
-        first = _CHOICE_OPTION.match(comments[start])
-        if not first or first.group(1) != "A":
-            continue
-        options = []
-        for line in comments[start:]:
-            match = _CHOICE_OPTION.match(line)
-            if not match or match.group(1) != "ABCDEFGHIJ"[len(options)]:
-                break
-            options.append(match.group(2))
-        else:
-            if len(options) >= 2:
-                question = "\n".join(
-                    line[2:] if line.startswith("# ") else line[1:] for line in comments[:start]).rstrip()
-                return question, options
-    return None
-
-
-def choice_options(source: str):
-    """The options of a multiple choice question (see ``choice_question``), or None."""
-    parsed = choice_question(source)
-    return parsed[1] if parsed else None
 
 
 def _choice_box(options, name: str) -> str:

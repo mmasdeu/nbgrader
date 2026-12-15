@@ -64,7 +64,10 @@ jupyter server extension list         # nbgrader, and nbgrader.server_extensions
 ```
 
 **Students** need this version too, in the environment where they work, if they should see the clickable options of
-multiple choice questions and the protection against pasted cells (without it, those cells still work, as plain code cells).
+multiple choice questions and the protection against pasted cells. Without it nothing breaks: a student with a vanilla
+Python or Sage sees the question as a rendered Markdown cell, and the options in a code cell where they set
+`answer = "B"` (see [Multiple choice questions in detail](#multiple-choice-questions-in-detail)); nbgrader does not have to
+be installed to take the exam.
 
 **Existing courses work as they are.** A gradebook (`gradebook.db`) from the original nbgrader is upgraded the first time
 this version opens it, after copying it to `gradebook.db.bak-<old revision>-<date>` next to it (a database that is not
@@ -188,7 +191,11 @@ matter. **Mark Solution Region** and **Mark Hidden Tests** (palette and cell men
 ### Multiple choice questions in detail
 
 The cell holds the question (Markdown, in comments), the options, the answer and the tests; nothing is stored in the
-metadata. The correct answer and the penalty are in the solution region and the hidden tests, so they never reach the
+metadata. **For the students** `generate_assignment` produces three cells: the question as a locked **Markdown cell** of
+its own (ID `<id>-question`, so that ID must be free; rendered, with maths, in any Jupyter), the answer cell with the
+options, and the tests. With this fork's extension the answer cell is drawn as clickable options; without it, it is a code
+cell with the options in comments, in which the student replaces the stub with `answer = "B"`. Switch the question cell
+off with `c.SplitCells.choice_question_cell = False`. The correct answer and the penalty are in the solution region and the hidden tests, so they never reach the
 students. In the popup you set the options (2 to 10, one per line), the correct one, the points and
 **what a wrong answer costs**, as a fraction of the points: by default `1/(n-1)` for `n` options, so that guessing is worth
 nothing on average (0 for no penalty). No answer, or an answer that is not an option, gets 0.
@@ -350,7 +357,7 @@ the gradebook, the command line tools, the metadata (schema version 3) and the e
 - New Python modules: `nbgrader.grading`, `nbgrader.latepenalty`, `nbgrader.preview`, `nbgrader.starter`,
   `nbgrader.metadata_update`, `nbgrader.moodle`, and the preprocessor `SplitCells`.
 
-The reasons for each change, what was tested and what was not, are in `ITEM_1.md` to `ITEM_33.md`; `PLAN.md` is the plan
+The reasons for each change, what was tested and what was not, are in `ITEM_1.md` to `ITEM_34.md`; `PLAN.md` is the plan
 they come from.
 
 ---
@@ -366,7 +373,7 @@ All options have defaults that keep the original behaviour unless noted. Put the
 | `LimitOutput.max_stderr_lines` | 100 (`-1` for no limit); `max_lines` now limits stdout only |
 | `Validator.duplicated_warning` | the warning about pasted copies |
 | `LateSubmissionPlugin.penalty_method` and `penalty_percent`, `max_penalty_percent`, `grace_period`, `penalty_base` | see [Grading](#grading) and `nbgrader/docs/source/plugins/late-plugin.rst` |
-| `SplitCells.tests_delimiter` | `AUTOGRADER TESTS` |
+| `SplitCells.tests_delimiter`, `SplitCells.choice_question_cell` | `AUTOGRADER TESTS`; `True` (the question of a multiple choice question is a Markdown cell of its own for the students) |
 | `FormgradeExtension.notebook_template` | a notebook file for the "+ notebook" button (template `custom`) |
 | `FormgradeExtension.moodle` | `False` by default; `True` shows the Moodle buttons (`moodle_init` sets it) |
 | `MoodleCollector.timestamp_source`, `.timezone`, `.student_id_chars`, `.column_names` | `none` (default) or `sheet`; `Europe/Madrid`; 7; names of the worksheet columns |

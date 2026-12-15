@@ -59,21 +59,24 @@ class TestChoiceQuestionAutograde(BaseTestApp):
 
         released = nbformat.read(join(course_dir, "release", "ps1", "p1.ipynb"), 4)
         # one cell for the instructor, two for the students: the answer, and the tests
-        assert [c.cell_type for c in released.cells] == ["markdown", "code", "code"]
-        assert released.cells[1].metadata.nbgrader.grade_id == "q1" and released.cells[1].metadata.nbgrader.solution
-        assert released.cells[2].metadata.nbgrader.grade_id == "q1-tests" and released.cells[2].metadata.nbgrader.grade
-        student_answer = released.cells[1].source
+        # the question as a cell of its own, the answer, and the tests
+        assert [c.cell_type for c in released.cells] == ["markdown", "markdown", "code", "code"]
+        assert released.cells[1].metadata.nbgrader.grade_id == "q1-question" and released.cells[1].metadata.nbgrader.locked
+        assert released.cells[2].metadata.nbgrader.grade_id == "q1" and released.cells[2].metadata.nbgrader.solution
+        assert released.cells[3].metadata.nbgrader.grade_id == "q1-tests" and released.cells[3].metadata.nbgrader.grade
+        student_answer = released.cells[2].source
         # the correct option and the penalty are not in what the students get
         assert 'answer = "C"' not in student_answer
-        assert "fraction" not in released.cells[2].source and "!= " not in released.cells[2].source
-        # the question and the options are
-        assert "Which is the **capital** of Spain?" in student_answer and "C) Madrid" in student_answer
+        assert "fraction" not in released.cells[3].source and "!= " not in released.cells[3].source
+        # the options are in the answer, the question (rendered Markdown) is the cell above it, and only there
+        assert "C) Madrid" in student_answer and "Which is the **capital**" not in student_answer
+        assert released.cells[1].source == "Which is the **capital** of Spain?\n\nUse $x$ if needed."
 
         for name, letter in students.items():
             submitted = nbformat.read(join(course_dir, "release", "ps1", "p1.ipynb"), 4)
             if letter is not None:
                 # what clicking an option does (choice_ui.ts): the stub is replaced by the answer
-                submitted.cells[1].source = student_answer.split("# YOUR CODE HERE")[0] + 'answer = "{}"'.format(letter)
+                submitted.cells[2].source = student_answer.split("# YOUR CODE HERE")[0] + 'answer = "{}"'.format(letter)
             os.makedirs(join(course_dir, "submitted", name, "ps1"))
             nbformat.write(submitted, join(course_dir, "submitted", name, "ps1", "p1.ipynb"))
         run_nbgrader(["autograde", "ps1", "--db", db])

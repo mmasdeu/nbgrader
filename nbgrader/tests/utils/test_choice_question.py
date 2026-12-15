@@ -50,17 +50,22 @@ def test_instructor_version_passes():
 
 def test_student_version_hides_the_answer_and_the_penalty():
     nb = student_version(_notebook())
-    assert len(nb.cells) == 2       # one cell for the instructor, two for the students
-    answer, tests = nb.cells
+    assert len(nb.cells) == 3       # one cell for the instructor; the question, the answer and the tests for the students
+    question, answer, tests = nb.cells
+    # the question is a cell of its own, rendered by any Jupyter, and it is not repeated in the answer
+    assert question.cell_type == "markdown"
+    assert question.source == "Which is the **capital** of Spain?\n\nUse $x$ if needed."
+    assert question.metadata.nbgrader.locked and question.metadata.nbgrader.grade_id == "q1-question"
+    assert question.metadata.deletable is False and question.metadata.editable is False
+    assert "Which is the **capital**" not in answer.source
     assert 'answer = "C"' not in answer.source
     assert "A) Paris" in answer.source and "D) Berlin" in answer.source
-    assert "Which is the **capital**" in answer.source
     assert "fraction" not in tests.source and "!= " not in tests.source
     assert 'answer in ("A", "B", "C", "D")' in tests.source
 
 
 def test_student_answers():
-    sources = [c.source for c in student_version(_notebook()).cells]
+    sources = [c.source for c in student_version(_notebook()).cells][1:]     # the answer and the tests
     hidden = [TESTS]
     # nothing chosen: the stub raises
     with pytest.raises(NotImplementedError):
