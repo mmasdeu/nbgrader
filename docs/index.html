@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nbgrader fork: write assignments in the notebook</title>
+<meta name="description" content="A fork of nbgrader where you write assignments in the notebook itself: one cell per question, multiple choice with negative marks, pasted cells handled, and Moodle in the browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237b1fa2'/%3E%3Cpath d='M8 17l5 5 11-12' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #fbf9fd;
+  --surface: #ffffff;
+  --surface-2: #f3eef8;
+  --text: #1f1830;
+  --muted: #5d5470;
+  --line: #e4dcee;
+  --accent: #7b1fa2;
+  --accent-ink: #ffffff;
+  --accent-soft: #efe2f7;
+  --ok: #1b7f43;
+  --warn: #9a5b00;
+  --code-bg: #1d1730;
+  --code-fg: #ece6f7;
+  --code-dim: #9b90b5;
+  --code-kw: #e0a8ff;
+  --code-str: #9ee6b5;
+  --code-com: #8f84ab;
+  --code-mark: #ffcf70;
+  --shadow: 0 1px 2px rgba(40, 20, 70, .06), 0 8px 28px rgba(40, 20, 70, .08);
+  --radius: 14px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+}
+:root[data-theme="dark"] {
+  --bg: #130f1e;
+  --surface: #1c1730;
+  --surface-2: #251e3b;
+  --text: #f0ebf9;
+  --muted: #aaa0c2;
+  --line: #36294f;
+  --accent: #c58af0;
+  --accent-ink: #1a0f2b;
+  --accent-soft: #2e2146;
+  --ok: #62d08c;
+  --warn: #f0b758;
+  --code-bg: #0e0a18;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 28px rgba(0, 0, 0, .35);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #130f1e;
+    --surface: #1c1730;
+    --surface-2: #251e3b;
+    --text: #f0ebf9;
+    --muted: #aaa0c2;
+    --line: #36294f;
+    --accent: #c58af0;
+    --accent-ink: #1a0f2b;
+    --accent-soft: #2e2146;
+    --ok: #62d08c;
+    --warn: #f0b758;
+    --code-bg: #0e0a18;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 28px rgba(0, 0, 0, .35);
+  }
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 17px/1.65 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+img { max-width: 100%; height: auto; display: block; }
+code { font-family: var(--mono); font-size: .88em; background: var(--surface-2); padding: .12em .4em; border-radius: 6px; }
+h1, h2, h3 { line-height: 1.18; letter-spacing: -.015em; margin: 0; }
+h2 { font-size: clamp(1.7rem, 3.4vw, 2.3rem); }
+h3 { font-size: 1.12rem; letter-spacing: -.005em; }
+p { margin: 0 0 1em; }
+.wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+.narrow { max-width: 720px; }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--accent); color: var(--accent-ink); padding: 8px 14px; border-radius: 8px; z-index: 50; }
+.skip:focus { left: 8px; }
+
+/* header */
+header.top {
+  position: sticky; top: 0; z-index: 20;
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+header.top .wrap { display: flex; align-items: center; gap: 22px; height: 60px; }
+.brand { font-weight: 700; color: var(--text); text-decoration: none; display: flex; gap: 9px; align-items: center; letter-spacing: -.01em; }
+.brand .mark { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); display: grid; place-items: center; }
+.brand .mark svg { width: 16px; height: 16px; }
+nav.main { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+nav.main a { color: var(--muted); text-decoration: none; padding: 6px 11px; border-radius: 8px; font-size: .94rem; }
+nav.main a:hover, nav.main a[aria-current="true"] { color: var(--text); background: var(--surface-2); }
+.theme { display: grid; place-items: center; padding: 0; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 9px; width: 36px; height: 36px; cursor: pointer; font-size: 1rem; }
+.theme:hover { background: var(--surface-2); }
+@media (max-width: 860px) { nav.main { display: none; } .theme { margin-left: auto; } }
+
+/* buttons */
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 12px 20px; border-radius: 11px; font-weight: 600; font-size: 1rem;
+  text-decoration: none; border: 1px solid transparent; cursor: pointer; font-family: inherit;
+}
+.btn.primary { background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 38%, transparent); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.ghost { background: var(--surface); color: var(--text); border-color: var(--line); }
+.btn.ghost:hover { background: var(--surface-2); }
+
+/* hero */
+.hero { padding: 72px 0 40px; position: relative; overflow: hidden; }
+.hero::before {
+  content: ""; position: absolute; inset: -20% -10% auto -10%; height: 520px; z-index: -1;
+  background:
+    radial-gradient(520px 260px at 18% 30%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+    radial-gradient(480px 260px at 82% 10%, color-mix(in srgb, #ff8a3d 16%, transparent), transparent 70%);
+}
+.badge-fork {
+  display: inline-flex; gap: 8px; align-items: center; font-size: .86rem; font-weight: 600;
+  padding: 6px 13px; border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+  text-decoration: none; margin-bottom: 22px;
+}
+.badge-fork:hover { filter: brightness(.96); }
+.hero h1 { font-size: clamp(2.1rem, 5.2vw, 3.6rem); max-width: 19ch; }
+.hero h1 em { font-style: normal; color: var(--accent); }
+.hero .lead { font-size: clamp(1.1rem, 2vw, 1.3rem); color: var(--muted); max-width: 40em; margin: 22px 0 30px; }
+.hero .cta { display: flex; gap: 12px; flex-wrap: wrap; }
+.shot {
+  margin-top: 54px; border-radius: var(--radius); overflow: hidden;
+  border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow);
+}
+.shot .bar { display: flex; gap: 7px; padding: 11px 14px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.shot .bar i { width: 11px; height: 11px; border-radius: 50%; background: var(--line); display: block; }
+.shot img { width: 100%; }
+figcaption { font-size: .9rem; color: var(--muted); padding: 12px 16px; border-top: 1px solid var(--line); background: var(--surface); }
+
+/* sections */
+section { padding: 84px 0; }
+section.alt { background: var(--surface-2); }
+.eyebrow { font-size: .8rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 12px; }
+.sec-head { margin-bottom: 44px; }
+.sec-head p { color: var(--muted); font-size: 1.1rem; margin: 14px 0 0; max-width: 46em; }
+
+.grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px; box-shadow: var(--shadow); }
+.card .ico { width: 42px; height: 42px; border-radius: 11px; background: var(--accent-soft); display: grid; place-items: center; font-size: 1.3rem; margin-bottom: 16px; }
+.card h3 { margin-bottom: 8px; }
+.card p { color: var(--muted); margin: 0; font-size: .98rem; }
+
+.split > * { min-width: 0; }
+.split { display: grid; gap: 40px; grid-template-columns: 1fr 1fr; align-items: center; }
+.split.top { align-items: start; }
+@media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+.split ul { padding-left: 1.2em; margin: 0 0 1em; }
+.split li { margin-bottom: .5em; }
+
+/* code */
+pre {
+  margin: 0; background: var(--code-bg); color: var(--code-fg); border-radius: 12px;
+  padding: 18px 20px; overflow-x: auto; font: .88rem/1.65 var(--mono); border: 1px solid #00000022;
+}
+pre .k { color: var(--code-kw); }
+pre .s { color: var(--code-str); }
+pre .c { color: var(--code-com); }
+pre .m { color: var(--code-mark); font-weight: 600; }
+pre .d { color: var(--code-dim); }
+.codebox { position: relative; }
+.codelabel { font: 600 .74rem var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; gap: 10px; }
+.copy {
+  position: absolute; top: 10px; right: 10px; background: #ffffff1a; color: var(--code-fg);
+  border: 1px solid #ffffff26; border-radius: 8px; padding: 4px 10px; font: 600 .76rem var(--font); cursor: pointer;
+}
+.copy:hover { background: #ffffff30; }
+.arrow { text-align: center; font-size: 1.6rem; color: var(--accent); margin: 10px 0; }
+.out { display: grid; gap: 12px; }
+.cellview { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.cellview .tag { font: 600 .74rem var(--mono); padding: 6px 12px; background: var(--surface-2); border-bottom: 1px solid var(--line); color: var(--muted); display: flex; justify-content: space-between; }
+.cellview pre { border-radius: 0; border: 0; }
+
+/* steps */
+.steps { counter-reset: step; display: grid; gap: 16px; padding: 0; margin: 0; list-style: none; }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 46px 1fr; gap: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; }
+.steps li::before {
+  content: counter(step); width: 38px; height: 38px; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
+  display: grid; place-items: center; font-weight: 700;
+}
+.steps h3 { margin-bottom: 4px; }
+.steps p { margin: 0; color: var(--muted); font-size: .98rem; }
+
+/* table */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; }
+.tab { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 8px 17px; cursor: pointer; font: 600 .94rem var(--font); }
+.tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.diff { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.diff th, .diff td { text-align: left; padding: 14px 18px; vertical-align: top; border-bottom: 1px solid var(--line); font-size: .96rem; }
+.diff tr:last-child td { border-bottom: 0; }
+.diff th { background: var(--surface-2); font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.diff td:first-child { color: var(--muted); width: 38%; }
+.diff td:last-child { font-weight: 500; }
+.panel[hidden] { display: none; }
+@media (max-width: 700px) { .diff th:first-child, .diff td:first-child { width: auto; } .diff, .diff tbody, .diff tr, .diff td { display: block; } .diff thead { display: none; } .diff td:first-child { padding-bottom: 2px; border: 0; } }
+
+.note { border: 1px solid var(--line); border-left: 4px solid var(--warn); background: var(--surface); border-radius: 10px; padding: 16px 20px; color: var(--muted); font-size: .97rem; }
+.note strong { color: var(--text); }
+.note.ok { border-left-color: var(--ok); }
+.pill { display: inline-block; font-size: .78rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); vertical-align: middle; margin-left: 6px; }
+.stats { display: flex; flex-wrap: wrap; gap: 14px 34px; margin-top: 38px; color: var(--muted); font-size: .95rem; }
+.stats b { display: block; font-size: 1.7rem; color: var(--text); letter-spacing: -.02em; }
+
+footer { border-top: 1px solid var(--line); padding: 44px 0 60px; color: var(--muted); font-size: .95rem; }
+footer .cols { display: grid; gap: 28px; grid-template-columns: 2fr 1fr 1fr; }
+@media (max-width: 760px) { footer .cols { grid-template-columns: 1fr; } }
+footer h4 { margin: 0 0 8px; color: var(--text); font-size: .95rem; }
+footer ul { list-style: none; padding: 0; margin: 0; }
+footer li { margin-bottom: 6px; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 70%, white); outline-offset: 2px; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top">
+      <span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7"/></svg></span>
+      nbgrader fork
+    </a>
+    <nav class="main" aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#questions">Questions</a>
+      <a href="#grading">Grading</a>
+      <a href="#moodle">Moodle</a>
+      <a href="#differences">Differences</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/mmasdeu/nbgrader">GitHub</a>
+    </nav>
+    <button class="theme" id="theme" type="button" aria-label="Switch between light and dark theme" title="Light / dark"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor"/></svg></button>
+  </div>
+</header>
+
+<main id="main">
+<div id="top"></div>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="wrap">
+    <a class="badge-fork" href="https://github.com/jupyter/nbgrader">A fork of jupyter/nbgrader 0.9.6 ↗</a>
+    <h1>Write the assignment <em>in the notebook</em>, not beside it.</h1>
+    <p class="lead">
+      nbgrader grades Jupyter notebooks. This fork changes how assignments are written and graded: settings live on the
+      cell itself, a question and its tests are a single cell, multiple choice questions can cost points, pasted cells no
+      longer break autograding, and the whole Moodle cycle runs in the browser.
+    </p>
+    <div class="cta">
+      <a class="btn primary" href="#install">Install it</a>
+      <a class="btn ghost" href="https://github.com/mmasdeu/nbgrader">View on GitHub</a>
+      <a class="btn ghost" href="#differences">What changed from the original?</a>
+    </div>
+
+    <figure class="shot" style="margin-inline:0">
+      <div class="bar" aria-hidden="true"><i></i><i></i><i></i></div>
+      <img src="assets/fork_authoring.png" width="1280" height="900" alt="A JupyterLab notebook in which the cell of an exam problem has a green badge 'Autograded question' and a popup to change its type, ID and points">
+      <figcaption>Click the badge of any cell to change its type, ID and points. Points appear in large type in the margin, and the toolbar totals them.</figcaption>
+    </figure>
+
+    <div class="stats" aria-label="At a glance">
+      <div><b>1 cell</b>per autograded question</div>
+      <div><b>0</b>sidebars to juggle</div>
+      <div><b>3</b>languages for Moodle: ca · es · en</div>
+      <div><b>33</b>documented changes</div>
+    </div>
+  </div>
+</div>
+
+<!-- FEATURES -->
+<section id="features">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">What you get</div>
+      <h2>Everything stays on the cell</h2>
+      <p>The formgrader, the assignment list, the exchange, the gradebook and the command line are all still there. What changes is the part you touch every day.</p>
+    </div>
+    <div class="grid">
+      <article class="card">
+        <div class="ico" aria-hidden="true">🏷️</div>
+        <h3>Authoring in the notebook</h3>
+        <p>Badge, popup and tint on every cell. A toolbar button gives a badge to <em>any</em> cell, and shows the total points and the problems found. <strong>Student view</strong> shows the notebook as students will get it.</p>
+      </article>
+      <article class="card">
+        <div class="ico" aria-hidden="true">🧩</div>
+        <h3>One cell per question</h3>
+        <p>Write the answer, a <code>### AUTOGRADER TESTS</code> line and the tests in one cell. <code>generate_assignment</code> splits it in two for the students.</p>
+      </article>
+      <article class="card">
+        <div class="ico" aria-hidden="true">🔘</div>
+        <h3>Multiple choice</h3>
+        <p>A Markdown question with clickable options, in one cell. A wrong answer can cost part of the points: <code>1/(n−1)</code> by default, so guessing is worth nothing.</p>
+      </article>
+      <article class="card">
+        <div class="ico" aria-hidden="true">📋</div>
+        <h3>Pasted cells, handled</h3>
+        <p>When students copy and paste graded cells, <code>autograde</code> grades the original and flags the submission for review instead of rejecting it.</p>
+      </article>
+      <article class="card">
+        <div class="ico" aria-hidden="true">🧭</div>
+        <h3>A formgrader that tells you what's next</h3>
+        <p>A <strong>Next Step</strong> column for every assignment, <strong>Autograde all</strong> with progress, time-zone-aware due dates, and late penalties shown with the final score.</p>
+      </article>
+      <article class="card">
+        <div class="ico" aria-hidden="true">🎓</div>
+        <h3>Moodle, without leaving the browser</h3>
+        <p>Import the zip and worksheet, autograde, export the grades and feedback. Set up a course from the Nbgrader menu, in Catalan, Spanish or English.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- QUESTIONS -->
+<section id="questions" class="alt">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">Questions</div>
+      <h2>An autograded question is one cell</h2>
+      <p>The instructor writes the answer and its tests together. nbgrader splits the cell for the students: an editable answer cell and a locked tests cell. Hidden tests are removed from what they receive.</p>
+    </div>
+    <div class="split top">
+      <div>
+        <div class="codelabel"><span>What you write: one cell</span></div>
+        <pre><span class="k">def</span> double(x):
+    <span class="m">### BEGIN SOLUTION</span>
+    <span class="k">return</span> 2 * x
+    <span class="m">### END SOLUTION</span>
+
+<span class="m">### AUTOGRADER TESTS</span>
+<span class="k">assert</span> double(2) == 4
+<span class="m">### BEGIN HIDDEN TESTS</span>
+<span class="k">assert</span> double(-1) == -2
+<span class="m">### END HIDDEN TESTS</span></pre>
+      </div>
+      <div>
+        <div class="codelabel"><span>What students get: two cells</span></div>
+        <div class="out">
+          <div class="cellview">
+            <div class="tag"><span>answer · editable</span><span>id: double</span></div>
+<pre><span class="k">def</span> double(x):
+    <span class="c"># YOUR CODE HERE</span>
+    <span class="k">raise</span> NotImplementedError()</pre>
+          </div>
+          <div class="cellview">
+            <div class="tag"><span>tests · locked 🔒</span><span>id: double-tests</span></div>
+<pre><span class="k">assert</span> double(2) == 4</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid" style="margin-top:46px">
+      <article class="card"><h3>Autograded question <span class="pill">new</span></h3><p>Answer and tests in one cell. The two-cell types remain for an answer with several tests cells, each with its own points.</p></article>
+      <article class="card"><h3>Multiple choice <span class="pill">new</span></h3><p>Python and Sage. Students click an option; the correct answer and the penalty never reach them.</p></article>
+      <article class="card"><h3>Manually graded answer</h3><p>A Markdown question and its answer region can be one cell. The popup also covers tasks: <em>answer in this cell</em> or <em>in cells of their own</em>.</p></article>
+    </div>
+
+    <div class="split" style="margin-top:60px">
+      <figure class="shot" style="margin:0">
+        <img src="assets/fork_multiple_choice.png" width="1400" height="640" loading="lazy" alt="A multiple choice question as the instructor writes it, with the correct option marked and points per option, next to the student view with plain options">
+        <figcaption>Left: the instructor clicks the correct option and sees what each choice is worth. Right: the Student view.</figcaption>
+      </figure>
+      <div>
+        <h2 style="font-size:1.6rem;margin-bottom:14px">Wrong answers can cost points</h2>
+        <p>The penalty is a fraction of the question's points. The default is <code>1/(n−1)</code> for <code>n</code> options, so a random guess is worth zero on average. No answer, or an answer that isn't an option, gets 0.</p>
+        <ul>
+          <li>The question is Markdown, rendered and editable in place.</li>
+          <li>The options and penalty are edited in the cell's popup.</li>
+          <li>Students without this extension still see an ordinary code cell that works.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- GRADING -->
+<section id="grading">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">Grading</div>
+      <h2>Partial credit you can rely on</h2>
+      <p>Scores are parsed strictly, penalties are explicit, and manual grades count when late penalties are recalculated.</p>
+    </div>
+    <div class="split top">
+      <div>
+        <div class="codelabel"><span>Partial credit inside one cell</span></div>
+        <pre><span class="k">from</span> nbgrader.grading <span class="k">import</span> checks
+
+<span class="k">with</span> checks(4) <span class="k">as</span> c:      <span class="c"># the cell is worth 4 points</span>
+    c.check(<span class="s">"f(0) is 0"</span>, f(0) == 0)
+    c.check(<span class="s">"f(1) is 2"</span>, f(1) == 2)
+    c.check(<span class="s">"f(-1) is -2"</span>, f(-1) == -2, weight=2)</pre>
+        <p style="margin-top:14px;color:var(--muted);font-size:.96rem">Prints which checks passed and gives the matching fraction of the points. A score can also be a fraction, <code>{"fraction": 0.5}</code>, and may be <strong>negative</strong> down to minus the cell's points.</p>
+      </div>
+      <div>
+        <div class="codelabel"><span>nbgrader_config.py</span></div>
+        <pre>c.LateSubmissionPlugin.penalty_method = <span class="s">'percent_per_day'</span>
+c.LateSubmissionPlugin.penalty_percent = 10
+c.LateSubmissionPlugin.max_penalty_percent = 100
+c.LateSubmissionPlugin.grace_period = 0        <span class="c"># seconds</span></pre>
+        <ul style="margin-top:16px;color:var(--muted);font-size:.96rem;padding-left:1.2em">
+          <li>Penalties are recomputed from the <strong>current</strong> score, so manual grades are included.</li>
+          <li>The formgrader shows the penalty and the final score.</li>
+          <li>Output on stderr counts as a failure, configurably; stdout and stderr are limited separately.</li>
+          <li>A solution cell changed only in whitespace is "No response".</li>
+        </ul>
+      </div>
+    </div>
+    <figure class="shot" style="margin-top:50px">
+      <img src="assets/fork_formgrader.png" width="1280" height="610" loading="lazy" alt="The formgrader's Manage Assignments page with a Next Step column showing the stage of each assignment and a button for the next action">
+      <figcaption>The formgrader in the purple colour scheme of this fork: every assignment shows its stage and a button for what comes next.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- MOODLE -->
+<section id="moodle" class="alt">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">Moodle · Campus Virtual of the UAB</div>
+      <h2>The whole cycle, in the browser</h2>
+      <p>Moodle can't hand submissions to another program, so you move two files each way. nbgrader reads and writes them for you.</p>
+    </div>
+    <ol class="steps">
+      <li><div><h3>Set up the course once</h3><p><strong>Nbgrader → Set Up the Course for Moodle…</strong> writes the UAB configuration, the header with name, last name and NIU, and a guide. Nothing is ever deleted. Also <code>nbgrader moodle_init</code>.</p></div></li>
+      <li><div><h3>Generate and download</h3><p><strong>Moodle: download</strong> gives the student version to upload to the Campus Virtual.</p></div></li>
+      <li><div><h3>Import the submissions</h3><p>Download the zip of submissions (not in folders) and the grading worksheet, then <strong>Moodle: import</strong>. Optionally read each submission's time from the worksheet so late penalties work.</p></div></li>
+      <li><div><h3>Autograde</h3><p>The <strong>Autograde all</strong> button grades every pending submission, one at a time, with progress. Grade the rest by hand.</p></div></li>
+      <li><div><h3>Export</h3><p><strong>Moodle: export</strong> generates the feedback and offers the grades worksheet and the feedback zip, ready to upload. Grades are after the late penalty, never below 0.</p></div></li>
+    </ol>
+    <div class="note" style="margin-top:28px">
+      <strong>Check your first real export.</strong> The Moodle part was tested with files that imitate those of the Campus Virtual, not with a real export. Check the column names (the Catalan ones come from <code>moodle_nbgrader</code>; Spanish and English are from memory), the date format, and the decimal separator before relying on it.
+      See <a href="https://github.com/mmasdeu/nbgrader/blob/main/nbgrader/docs/source/user_guide/moodle.rst">the Moodle guide</a>.
+    </div>
+  </div>
+</section>
+
+<!-- DIFFERENCES -->
+<section id="differences">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow">For users of the original</div>
+      <h2>Differences from nbgrader 0.9.6</h2>
+      <p>Everything not listed works as before: the formgrader, the assignment list, the exchange, the gradebook, the command line tools and the metadata format (schema version 3).</p>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Kind of difference">
+      <button class="tab" role="tab" id="t-write" aria-selected="true" aria-controls="p-write">Writing</button>
+      <button class="tab" role="tab" id="t-grade" aria-selected="false" aria-controls="p-grade" tabindex="-1">Grading</button>
+      <button class="tab" role="tab" id="t-fg" aria-selected="false" aria-controls="p-fg" tabindex="-1">Formgrader &amp; more</button>
+    </div>
+
+    <div class="panel" role="tabpanel" id="p-write" aria-labelledby="t-write">
+      <table class="diff">
+        <thead><tr><th>Original</th><th>This fork</th></tr></thead>
+        <tbody>
+          <tr><td>A Create Assignment panel in the right sidebar</td><td>Gone. Badge, popup and tint on each cell, a toolbar toggle, points in the margin, and a toolbar summary.</td></tr>
+          <tr><td>An autograded answer and its tests are two cells</td><td>They can be one cell (<em>Autograded question</em>). The two-cell types remain.</td></tr>
+          <tr><td>No multiple choice</td><td>Multiple choice question type with clickable options and optional negative marks.</td></tr>
+          <tr><td>A written question needs a question cell and an answer cell</td><td>One Markdown cell, with the answer in <code>&lt;!-- BEGIN SOLUTION --&gt;</code> comments.</td></tr>
+          <tr><td>Random cell IDs</td><td>Readable IDs from the surrounding heading and the type.</td></tr>
+          <tr><td>Problems found at <code>generate_assignment</code></td><td>Checked while editing, listed in the toolbar, all errors in one dialog on save.</td></tr>
+          <tr><td>No way to preview the student notebook</td><td><strong>Student view</strong>, with maths rendered by a bundled MathJax.</td></tr>
+          <tr><td>An empty folder for a new assignment</td><td>A <strong>+ notebook</strong> button with templates, including exams in English and Catalan.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel" role="tabpanel" id="p-grade" aria-labelledby="t-grade" hidden>
+      <table class="diff">
+        <thead><tr><th>Original</th><th>This fork</th></tr></thead>
+        <tbody>
+          <tr><td>A cell returning more than its points aborts that student's autograding</td><td>The score is capped.</td></tr>
+          <tr><td><code>False</code> or <code>np.float64(x)</code> gives full credit</td><td><code>False</code> is 0 and <code>np.float64(x)</code> is <code>x</code>.</td></tr>
+          <tr><td>An unusable output gives full credit</td><td>Same by default, but <code>unparseable_output</code> can be <code>manual</code> or <code>zero</code>.</td></tr>
+          <tr><td>Partial credit by printing a number</td><td>Also <code>checks</code>, <code>partial_credit</code>, fractions, and negative scores.</td></tr>
+          <tr><td>Late penalty calculated when autograding</td><td>Recalculated from the current score; per-day and per-hour methods with cap, grace period and base.</td></tr>
+          <tr><td>Pasted copies can make <code>autograde</code> reject a submission</td><td>The original is graded, copies become ordinary cells, and the submission is flagged for review.</td></tr>
+          <tr><td>Manual scores are not validated by the server</td><td>Refused outside <code>[0, max]</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel" role="tabpanel" id="p-fg" aria-labelledby="t-fg" hidden>
+      <table class="diff">
+        <thead><tr><th>Original</th><th>This fork</th></tr></thead>
+        <tbody>
+          <tr><td>Icons for each step</td><td>Also a <strong>Next Step</strong> column, tooltips, and a summary after Generate.</td></tr>
+          <tr><td>Autograde one student, or everyone from a terminal</td><td><strong>Autograde all</strong> on the submissions page, with progress.</td></tr>
+          <tr><td>Free-text due-date time zone; duplicate names allowed</td><td>A time-zone picker with live confirmation; names validated and duplicates refused.</td></tr>
+          <tr><td>Collect from an exchange or <code>zip_collect</code></td><td>Also <code>moodle_collect</code>, <code>moodle_export</code>, <code>moodle_init</code>, formgrader buttons and a menu entry.</td></tr>
+          <tr><td>Old gradebooks need <code>db upgrade</code>, old notebooks <code>nbgrader update</code></td><td>Both are upgraded automatically (the gradebook after a backup, notebooks in memory).</td></tr>
+          <tr><td>Jupyter's orange and blue</td><td>A purple colour scheme, so the fork isn't mistaken for the original.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note ok" style="margin-top:26px">
+      <strong>Compatibility.</strong> Existing courses work as they are. A SQLite gradebook from an earlier version is copied to <code>gradebook.db.bak-…</code> and upgraded when opened. Generated student notebooks are ordinary nbgrader notebooks. One-cell questions in <em>source</em> notebooks need this fork.
+    </div>
+  </div>
+</section>
+
+<!-- INSTALL -->
+<section id="install" class="alt">
+  <div class="wrap">
+    <div class="split top">
+      <div>
+        <div class="eyebrow">Install</div>
+        <h2 style="margin-bottom:16px">Up and running in a few minutes</h2>
+        <p>You need Python 3.11 or later and <a href="https://nodejs.org/">Node.js</a> (only while installing: the JupyterLab extension is compiled). Use a <strong>new environment</strong>: this fork replaces the original nbgrader if both are installed in the same one.</p>
+        <p>Then open a folder in JupyterLab and use the <strong>Nbgrader</strong> menu.</p>
+        <p style="color:var(--muted);font-size:.96rem">Students should install this version too to get the clickable options and the paste protection. Without it, those cells still work as plain code cells.</p>
+      </div>
+      <div>
+        <div class="codebox">
+          <button class="copy" type="button" data-copy="install">Copy</button>
+<pre id="install-code"><span class="c"># an environment with Python and Node.js</span>
+mamba create -n nbgrader -c conda-forge python nodejs -y
+mamba activate nbgrader
+
+git clone https://github.com/mmasdeu/nbgrader
+<span class="d">cd</span> nbgrader
+git checkout main
+pip install .
+
+<span class="c"># check</span>
+nbgrader --version
+jupyter labextension list
+
+<span class="c"># start a course</span>
+mkdir AlgebraLineal &amp;&amp; <span class="d">cd</span> AlgebraLineal
+jupyter lab</pre>
+        </div>
+      </div>
+    </div>
+    <div class="note" style="margin-top:40px">
+      <strong>Status.</strong> The Python side has tests, including end-to-end runs of generate → autograde → export. The JupyterLab interface was exercised by hand in JupyterLab 4.2 with a headless browser. <strong>Not checked:</strong> Notebook 7, dark themes, and the Playwright (galata) UI tests, which were rewritten but have not been run. Please report problems on the <a href="https://github.com/mmasdeu/nbgrader/issues">issue tracker</a>.
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <h4>nbgrader fork</h4>
+        <p style="max-width:34em">A fork of <a href="https://github.com/jupyter/nbgrader">jupyter/nbgrader</a> 0.9.6, kept under its BSD license. nbgrader is made by Project Jupyter and its contributors. To cite nbgrader, cite the original: <a href="https://doi.org/10.21105/jose.00032">doi:10.21105/jose.00032</a>.</p>
+      </div>
+      <div>
+        <h4>This fork</h4>
+        <ul>
+          <li><a href="https://github.com/mmasdeu/nbgrader">Repository</a></li>
+          <li><a href="https://github.com/mmasdeu/nbgrader#readme">Full README</a></li>
+          <li><a href="https://github.com/mmasdeu/nbgrader/blob/main/PLAN.md">The plan</a></li>
+          <li><a href="https://github.com/mmasdeu/nbgrader/issues">Issues</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Related</h4>
+        <ul>
+          <li><a href="https://nbgrader.readthedocs.io/en/stable/">Original documentation</a></li>
+          <li><a href="https://github.com/mmasdeu/moodle_nbgrader">moodle_nbgrader</a></li>
+          <li><a href="https://github.com/jupyter/nbgrader">jupyter/nbgrader</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var root = document.documentElement;
+
+  // theme: follow the system, remember a manual choice
+  try { var saved = localStorage.getItem("theme"); if (saved) root.setAttribute("data-theme", saved); } catch (e) {}
+  document.getElementById("theme").addEventListener("click", function () {
+    var dark = root.getAttribute("data-theme") === "dark" ||
+      (!root.getAttribute("data-theme") && matchMedia("(prefers-color-scheme: dark)").matches);
+    var next = dark ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("theme", next); } catch (e) {}
+  });
+
+  // tabs (arrow keys move between them)
+  var tabs = Array.prototype.slice.call(document.querySelectorAll(".tab"));
+  function select(tab) {
+    tabs.forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+    });
+    tab.focus();
+  }
+  tabs.forEach(function (tab, i) {
+    tab.addEventListener("click", function () { select(tab); });
+    tab.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowRight") { e.preventDefault(); select(tabs[(i + 1) % tabs.length]); }
+      if (e.key === "ArrowLeft") { e.preventDefault(); select(tabs[(i + tabs.length - 1) % tabs.length]); }
+    });
+  });
+
+  // copy button
+  document.querySelectorAll(".copy").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var text = document.getElementById(button.getAttribute("data-copy") + "-code").innerText;
+      var done = function () { button.textContent = "Copied"; setTimeout(function () { button.textContent = "Copy"; }, 1600); };
+      if (navigator.clipboard) { navigator.clipboard.writeText(text).then(done, function () { button.textContent = "Select and copy"; }); }
+      else { button.textContent = "Select and copy"; }
+    });
+  });
+
+  // highlight the section in view in the navigation
+  var links = Array.prototype.slice.call(document.querySelectorAll("nav.main a[href^='#']"));
+  if ("IntersectionObserver" in window) {
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          links.forEach(function (a) { a.setAttribute("aria-current", String(a.getAttribute("href") === "#" + entry.target.id)); });
+        }
+      });
+    }, { rootMargin: "-40% 0px -55% 0px" });
+    links.forEach(function (a) { var s = document.querySelector(a.getAttribute("href")); if (s) observer.observe(s); });
+  }
+})();
+</script>
+</body>
+</html>

@@ -6,6 +6,8 @@
 > this fork does not change (setting up an exchange on a shared server or JupyterHub, the gradebook in depth, every
 > configuration option), the [original documentation](https://nbgrader.readthedocs.io/en/stable/) still applies.
 > **If you know the original nbgrader, go straight to [Differences from the original](#differences-from-the-original).**
+>
+> **Website:** <https://mmasdeu.github.io/nbgrader/> (an illustrated overview of this page).
 
 nbgrader is a system for assigning and grading Jupyter notebooks. The instructor writes an assignment as a notebook with
 solutions and tests; nbgrader produces the version for the students, collects their submissions, grades what can be graded
@@ -50,7 +52,6 @@ mamba activate nbgrader
 
 git clone https://github.com/mmasdeu/nbgrader
 cd nbgrader
-git checkout plan-implementation
 pip install .
 ```
 
