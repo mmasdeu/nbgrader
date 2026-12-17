@@ -20,7 +20,8 @@ Campus Virtual of the Universitat Autònoma de Barcelona, UAB):
 - a question and its tests can be **one cell**, and there are **multiple choice questions** (with negative marks for wrong
   answers);
 - copy-pasted cells no longer break autograding;
-- the formgrader shows where every assignment is in the workflow, and has buttons for Moodle.
+- the formgrader **guides you through the steps** of an assignment, and lets you choose how the files reach the students
+  (Moodle, the nbgrader exchange, or by hand) from its first page.
 
 **Contents:**
 [Installation](#installation) ·
@@ -92,11 +93,24 @@ mkdir AlgebraLineal && cd AlgebraLineal
 jupyter lab
 ```
 
-In JupyterLab, the **Nbgrader** menu has the nbgrader tools. **Nbgrader → Formgrader** opens the formgrader.
+In JupyterLab, the **Nbgrader** menu has the nbgrader tools. **Nbgrader → Formgrader** opens the formgrader. Its first
+page has a **Getting started** guide with the seven steps of an assignment (choose how students get it, create, write and
+generate, hand out, collect, grade, give back): the steps done are ticked, the next one is highlighted, and a button does
+the next step of the assignment that is furthest behind. *Hide guide* folds it away.
 
-*At the UAB (or any Moodle course):* first choose **Nbgrader → Set Up the Course for Moodle…**. It writes the
-configuration, the header that every notebook gets (name, last name and NIU of the student) and a guide, in Catalan,
-Spanish or English, and nothing is ever deleted. See [Moodle](#moodle).
+The first step is to choose **how students get their assignments**. Three cards, one click each:
+
+- **Moodle** (Campus Virtual): you upload and download the files of Moodle yourself, from the formgrader. For a new course
+  it also writes the header that every notebook gets (name, last name and NIU of the student) and a guide, in Catalan,
+  Spanish or English (the same as **Nbgrader → Set Up the Course for Moodle…**). See [Moodle](#moodle).
+- **The nbgrader exchange** (JupyterHub or one shared server): it asks for a course id and the exchange folder, and can
+  create the folder. The card says if the exchange works; if it stops working, the guide says why.
+- **By hand**: nothing to set up.
+
+The choice is written in `nbgrader_config.py` (`c.FormgradeExtension.distribution`) and can be changed at any time with
+*Change*. Until you choose, the formgrader guesses from the configuration (Moodle if `FormgradeExtension.moodle` is set, the
+exchange if it works or `Exchange.root` is set), and shows no warnings. The buttons and columns of the methods not chosen
+are hidden.
 
 ### 2. Create an assignment
 
@@ -131,12 +145,12 @@ The **Student view** button shows the notebook as the students will get it.
 ### 4. Generate and distribute
 
 In the formgrader, **Generate** creates the student version in `release/<assignment>/` and shows a summary (cells, points,
-hidden tests). Then give it to the students, in one of these ways:
+hidden tests). Then give it to the students, as chosen in the guide:
 
 - **Moodle:** the button **Moodle: download** gives the notebook to upload to the Campus Virtual.
 - **The nbgrader exchange** (a shared folder, `c.Exchange.root`, by default `/usr/local/share/nbgrader/exchange`, which must
-  exist and be writable): **Release**; students use the *Assignment List* of JupyterLab to fetch, validate and submit.
-  See the original documentation for the exchange on a shared server.
+  exist and be writable by everybody; the guide can create it): **Release**; students use the *Assignment List* of
+  JupyterLab to fetch, validate and submit. See the original documentation for the exchange on a shared server.
 - **By hand:** hand out the files of `release/<assignment>/`; put the submissions in
   `submitted/<student id>/<assignment>/`.
 
@@ -330,6 +344,7 @@ the gradebook, the command line tools, the metadata (schema version 3) and the e
 
 | Original | This fork |
 |---|---|
+| A warning when the exchange is not set up, even if you do not use it | A **Getting started** guide on the first page; the distribution method (Moodle, exchange or by hand) is detected or chosen there with one click, and only its buttons are shown. |
 | Icons for each step | Also a **Next Step** column (stage of each assignment and a button for what comes next), tooltips, a summary after Generate. |
 | Autograde one student at a time, or all from the terminal | **Autograde all** on the submissions page, with progress. |
 | Free-text due-date time zone; duplicate assignment names can be created | **Time-zone picker** with a live confirmation; names validated, duplicates refused. |
@@ -352,12 +367,13 @@ the gradebook, the command line tools, the metadata (schema version 3) and the e
 - Everything else of an existing course keeps working. Behaviour changes: the score and the `False`/NumPy cases above; the Create Assignment sidebar and its panel are gone;
   *Mark Solution Region* on a plain code cell makes an autograded question.
 - New formgrader HTTP endpoints: `POST /formgrader/api/assignment/<id>` (creates only), `…/assignment/<id>/notebook`,
-  `…/preview_student_version`, `…/update_notebook_metadata`, `…/moodle_setup` and `…/moodle/<id>/…`. The assignment and
+  `…/preview_student_version`, `…/update_notebook_metadata`, `…/moodle_setup`, `…/moodle/<id>/…` and
+  `/formgrader/api/distribution`. The assignment and
   submission models have new fields (`stage`, `next_step`, `late_submission_penalty`, `final_score`, …).
 - New Python modules: `nbgrader.grading`, `nbgrader.latepenalty`, `nbgrader.preview`, `nbgrader.starter`,
-  `nbgrader.metadata_update`, `nbgrader.moodle`, and the preprocessor `SplitCells`.
+  `nbgrader.metadata_update`, `nbgrader.moodle`, `nbgrader.distribution`, and the preprocessor `SplitCells`.
 
-The reasons for each change, what was tested and what was not, are in `ITEM_1.md` to `ITEM_34.md`; `PLAN.md` is the plan
+The reasons for each change, what was tested and what was not, are in `ITEM_1.md` to `ITEM_35.md`; `PLAN.md` is the plan
 they come from.
 
 ---
@@ -375,7 +391,8 @@ All options have defaults that keep the original behaviour unless noted. Put the
 | `LateSubmissionPlugin.penalty_method` and `penalty_percent`, `max_penalty_percent`, `grace_period`, `penalty_base` | see [Grading](#grading) and `nbgrader/docs/source/plugins/late-plugin.rst` |
 | `SplitCells.tests_delimiter`, `SplitCells.choice_question_cell` | `AUTOGRADER TESTS`; `True` (the question of a multiple choice question is a Markdown cell of its own for the students) |
 | `FormgradeExtension.notebook_template` | a notebook file for the "+ notebook" button (template `custom`) |
-| `FormgradeExtension.moodle` | `False` by default; `True` shows the Moodle buttons (`moodle_init` sets it) |
+| `FormgradeExtension.distribution` | `exchange`, `moodle` or `manual`: how the files reach the students (the guide of the formgrader sets it). Empty (default): detected |
+| `FormgradeExtension.moodle` | `False` by default; `True` shows the Moodle buttons (`moodle_init` sets it). A `distribution` other than `moodle` wins |
 | `MoodleCollector.timestamp_source`, `.timezone`, `.student_id_chars`, `.column_names` | `none` (default) or `sheet`; `Europe/Madrid`; 7; names of the worksheet columns |
 | `MoodleExportPlugin.decimal_separator`, `.feedback`, `.update_max_grade`, `.column_names` | `.`; `True`; `True`; names of the worksheet columns |
 | JupyterLab settings `@jupyter/nbgrader:cell-badges` and `@jupyter/nbgrader:paste-guard` | `enabled` (default `true`) |
@@ -386,7 +403,7 @@ All options have defaults that keep the original behaviour unless noted. Put the
 
 - The Python side has tests (`nbgrader/tests`), including end-to-end runs of `generate_assignment` → `autograde` →
   export, with invented Moodle files and, by hand, a real SageMath kernel for the exam templates.
-- The JupyterLab interface (badges, popup, Student view, multiple choice, the Moodle buttons and the course setup) was
+- The JupyterLab interface (badges, popup, Student view, multiple choice, the Moodle buttons, the course setup and the formgrader guide) was
   exercised by hand in JupyterLab 4.2 with a headless browser. **Not checked:** Notebook 7, dark themes, and the Playwright
   (galata) UI tests, which were rewritten for the new interface but **have not been run**.
 - Multiple choice questions are for Python and Sage notebooks; one correct option, all or nothing (apart from the penalty).

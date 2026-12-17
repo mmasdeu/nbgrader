@@ -17,7 +17,9 @@ from ...metadata_update import upgraded_metadata
 from ...preview import preview_html
 from ...starter import TEMPLATES
 from ...latepenalty import get_late_penalty_plugin, update_late_penalty
-from ...moodle.profile import ExistsError, ProfileError, create_course, describe_course
+from ...moodle.profile import ExistsError, ProfileError, create_course, describe_course, valid_course_id
+from ...moodle.profile import PROFILES, LANGUAGE_NAMES
+from ...distribution import METHODS, create_exchange_folder, write_options
 
 
 def _parse_number(data: dict, key: str) -> Optional[float]:
@@ -433,6 +435,78 @@ class CollectHandler(BaseApiHandler):
         self.write(json.dumps(self.api.collect(assignment_id)))
 
 
+class DistributionHandler(BaseApiHandler):
+    """How the students get the assignments (see :mod:`nbgrader.distribution`): what is set up, and the choice of
+    the instructor, which is written in the configuration file of the course."""
+
+    def state(self):
+        api = self.api
+        state = dict(api.distribution_state)
+        config_path = os.path.join(self.coursedir.root, "nbgrader_config.py")
+        state["config_file"] = config_path
+        state["config_exists"] = os.path.isfile(config_path)
+        state["languages"] = LANGUAGE_NAMES
+        state["course_folder"] = os.path.basename(os.path.normpath(self.coursedir.root))
+        return state
+
+    @web.authenticated
+    @check_notebook_dir
+    def get(self):
+        self.write(json.dumps(self.state()))
+
+    @web.authenticated
+    @check_xsrf
+    @check_notebook_dir
+    def post(self):
+        data = self.get_json_body()
+        if not isinstance(data, dict) or data.get("method") not in METHODS:
+            raise web.HTTPError(400, reason="Choose one of: " + ", ".join(METHODS))
+        method = data["method"]
+        root = self.coursedir.root
+        config_path = os.path.join(root, "nbgrader_config.py")
+        # the Moodle option of an earlier choice goes (the method written here decides)
+        options = {"FormgradeExtension.distribution": method, "FormgradeExtension.moodle": None}
+        messages = []
+
+        if method == "moodle":
+            options["FormgradeExtension.moodle"] = True
+            if not os.path.isfile(config_path):
+                # a new course: the whole profile (header of the notebooks, stubs, guide)
+                language = str(data.get("language", "ca"))
+                if language not in PROFILES:
+                    raise web.HTTPError(400, reason="Unknown language")
+                try:
+                    create_course(root, language, str(data.get("course_id", "")).strip())
+                except ProfileError as e:
+                    raise web.HTTPError(400, reason=str(e).replace("\n", " "))
+                messages.append("The course was set up for Moodle (configuration, header of the notebooks, guide).")
+
+        elif method == "exchange":
+            course_id = str(data.get("course_id", "")).strip()
+            if course_id:
+                if not valid_course_id(course_id):
+                    raise web.HTTPError(400, reason="Invalid course id: use letters, digits, spaces, dots, "
+                                                    "hyphens and underscores")
+                options["CourseDirectory.course_id"] = course_id
+                self.coursedir.course_id = course_id
+            exchange_root = str(data.get("exchange_root", "")).strip()
+            if exchange_root:
+                if not os.path.isabs(exchange_root) or "\n" in exchange_root:
+                    raise web.HTTPError(400, reason="The exchange folder must be an absolute path")
+                options["Exchange.root"] = exchange_root
+                if data.get("create_folder") is True and not os.path.isdir(exchange_root):
+                    problem = create_exchange_folder(exchange_root)
+                    if problem:
+                        messages.append(problem)
+                    else:
+                        messages.append("Created the exchange folder {}.".format(exchange_root))
+
+        write_options(config_path, options)
+        state = self.state()
+        state["messages"] = messages
+        self.write(json.dumps(state))
+
+
 class MoodleSetupHandler(BaseApiHandler):
     """Set up the folder of the course for Moodle (``nbgrader moodle_init``) from the Nbgrader menu of JupyterLab.
 
@@ -632,6 +706,7 @@ default_handlers = [
     (r"/formgrader/api/assignments", AssignmentCollectionHandler),
     (r"/formgrader/api/preview_student_version", PreviewStudentVersionHandler),
     (r"/formgrader/api/update_notebook_metadata", UpdateNotebookMetadataHandler),
+    (r"/formgrader/api/distribution", DistributionHandler),
     (r"/formgrader/api/moodle_setup", MoodleSetupHandler),
     (r"/formgrader/api/moodle/([^/]+)/release", MoodleReleaseHandler),
     (r"/formgrader/api/moodle/([^/]+)/import", MoodleImportHandler),

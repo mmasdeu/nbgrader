@@ -23,29 +23,41 @@ ASSIGNMENT_STAGES = ["draft", "generated", "released", "collected", "autograded"
 
 def assignment_stage(
     generated, released, releaseable, num_submissions, num_autograded,
-    num_needs_manual_grade, num_feedback
+    num_needs_manual_grade, num_feedback, method=None
 ):
     """Work out where an assignment is in its workflow, and what the next step is.
 
     Returns a pair ``(stage, next_step)``. ``stage`` is one of
     :data:`ASSIGNMENT_STAGES`; ``next_step`` is one of ``generate``, ``release``,
-    ``collect``, ``autograde``, ``grade``, ``generate_feedback``,
-    ``release_feedback``, or None when there is nothing left to do (or the next
-    step is not available, e.g. releasing without an exchange).
+    ``collect``, ``moodle_import``, ``autograde``, ``grade``, ``generate_feedback``,
+    ``release_feedback``, ``moodle_export``, or None when there is nothing left to do (or
+    the next step is not done in the formgrader, e.g. handing out files by hand).
+
+    ``method`` is how the students get the assignments (see :mod:`nbgrader.distribution`):
+    ``exchange``, ``moodle``, ``manual`` or None (not set up). Without it, the exchange is
+    used when it works (``releaseable``), as before.
     """
+    if method is None and releaseable:
+        method = "exchange"
+    exchange = method == "exchange" and releaseable
     if not generated:
         return "draft", "generate"
     if num_submissions == 0:
+        if method == "moodle":
+            return "generated", "moodle_import"
         if not released:
-            return "generated", ("release" if releaseable else None)
-        return "released", ("collect" if releaseable else None)
+            return "generated", ("release" if exchange else None)
+        return "released", ("collect" if exchange else None)
     if num_autograded < num_submissions:
         return "collected", "autograde"
     if num_needs_manual_grade > 0:
         return "autograded", "grade"
+    if method == "moodle":
+        # exporting for Moodle generates the feedback itself
+        return ("graded" if num_feedback < num_autograded else "feedback"), "moodle_export"
     if num_feedback < num_autograded:
         return "graded", "generate_feedback"
-    return "feedback", ("release_feedback" if releaseable else None)
+    return "feedback", ("release_feedback" if exchange else None)
 
 
 class NbGraderAPI(LoggingConfigurable):
@@ -66,6 +78,11 @@ class NbGraderAPI(LoggingConfigurable):
         "UTC",
         help="Timezone for displaying timestamps"
     ).tag(config=True)
+
+    #: How the students get the assignments (see :mod:`nbgrader.distribution`): ``exchange``,
+    #: ``moodle``, ``manual``, or None. The formgrader sets it; it decides the next step of each
+    #: assignment.
+    distribution = None
 
     timestamp_format = Unicode(
         "%Y-%m-%d %H:%M:%S %Z",
@@ -487,7 +504,8 @@ class NbGraderAPI(LoggingConfigurable):
             assignment["num_submissions"],
             assignment["num_autograded"],
             assignment["num_needs_manual_grade"],
-            assignment["num_feedback_generated"])
+            assignment["num_feedback_generated"],
+            self.distribution)
 
         return assignment
 

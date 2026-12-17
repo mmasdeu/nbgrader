@@ -53,7 +53,9 @@ var NEXT_STEPS = {
     autograde: {label: "Autograde submissions", page: "manage_submissions"},
     grade: {label: "Grade manually", page: "manage_submissions"},
     generate_feedback: {label: "Generate feedback", method: "generate_feedback"},
-    release_feedback: {label: "Release feedback", method: "release_feedback"}
+    release_feedback: {label: "Release feedback", method: "release_feedback"},
+    moodle_import: {label: "Import from Moodle", method: "moodleImport"},
+    moodle_export: {label: "Export to Moodle", method: "moodleExport"}
 };
 
 var AssignmentUI = Backbone.View.extend({
@@ -184,6 +186,8 @@ var AssignmentUI = Backbone.View.extend({
         if (typeof moodle_enabled === "undefined" || !moodle_enabled || !this.model.get("generated")) {
             return;
         }
+        var next = NEXT_STEPS[this.model.get("next_step")];
+        var nextMethod = next === undefined ? null : next.method;
         var make = _.bind(function (label, title, method) {
             return $("<a/>")
                 .addClass("btn btn-xs btn-default moodle-button")
@@ -197,8 +201,10 @@ var AssignmentUI = Backbone.View.extend({
         }, this);
         var group = $("<div/>").addClass("moodle-buttons");
         group.append(make("Moodle: download", "Download the student version, to upload it to Moodle", "moodleDownload"));
-        group.append(" ").append(make("Moodle: import", "Import the submissions from the zip and the worksheet downloaded from Moodle", "moodleImport"));
-        if (this.model.get("num_submissions") > 0) {
+        if (nextMethod !== "moodleImport") {
+            group.append(" ").append(make("Moodle: import", "Import the submissions from the zip and the worksheet downloaded from Moodle", "moodleImport"));
+        }
+        if (this.model.get("num_submissions") > 0 && nextMethod !== "moodleExport") {
             group.append(" ").append(make("Moodle: export", "Write the grades and the feedback, to upload them to Moodle", "moodleExport"));
         }
         this.$next_step.append(group);
@@ -845,11 +851,11 @@ var insertRow = function (table) {
     row.append($("<td/>").addClass("text-center edit"));
     row.append($("<td/>").addClass("text-center assign"));
     row.append($("<td/>").addClass("text-center preview"));
-    row.append($("<td/>").addClass("text-center release"));
-    row.append($("<td/>").addClass("text-center collect"));
+    row.append($("<td/>").addClass("text-center release col-exchange"));
+    row.append($("<td/>").addClass("text-center collect col-exchange"));
     row.append($("<td/>").addClass("text-center num-submissions"));
     row.append($("<td/>").addClass("text-center generate-feedback"));
-    row.append($("<td/>").addClass("text-center release-feedback"));
+    row.append($("<td/>").addClass("text-center release-feedback col-exchange"));
     row.append($("<td/>").addClass("text-center next-step"));
     table.append(row)
     return row;
@@ -979,6 +985,9 @@ var loadAssignments = function () {
             });
             insertDataTable(tbl.parent());
             models.loaded = true;
+            if (typeof nbgGuide !== "undefined") {
+                nbgGuide.assignmentsLoaded(models);
+            }
         }
     });
 };

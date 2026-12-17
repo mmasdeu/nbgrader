@@ -7,6 +7,7 @@ from jupyter_server.base.handlers import JupyterHandler
 from jupyter_server.utils import url_path_join, url_is_absolute
 from ...api import Gradebook
 from ...apps.api import NbGraderAPI
+from ...distribution import detect
 
 
 class BaseHandler(JupyterHandler):
@@ -55,9 +56,19 @@ class BaseHandler(JupyterHandler):
     def api(self):
         level = self.log.level
         self.coursedir.parent.load_config_file()
+        formgrader = self.settings['nbgrader_formgrader']
+        config = formgrader.distribution_config()
+        # a course id written in the configuration while the server runs (from the page) is used at once
+        course_id = config.get("CourseDirectory", {}).get("course_id", None)
+        if isinstance(course_id, str) and course_id != self.coursedir.course_id:
+            self.coursedir.course_id = course_id
         api = NbGraderAPI(
             self.coursedir, self.authenticator, parent=self.coursedir.parent)
         api.log_level = level
+        # how the students get the assignments: it decides the next step of each assignment
+        api.distribution_state = detect(
+            config, api.exchange_is_functional, getattr(api, "exchange_root", ""), api.course_id)
+        api.distribution = api.distribution_state["method"]
         return api
 
     def render(self, name, **ns):

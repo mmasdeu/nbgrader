@@ -4,7 +4,7 @@ import os
 from textwrap import dedent
 
 from nbconvert.exporters import HTMLExporter
-from traitlets import Bool, Unicode, default
+from traitlets import Bool, Enum, Unicode, default
 from tornado import web
 from jinja2 import Environment, FileSystemLoader
 from jupyter_server.utils import url_path_join as ujoin
@@ -35,15 +35,36 @@ class FormgradeExtension(NbGrader):
         )
     ).tag(config=True)
 
+    distribution = Enum(
+        ["", "exchange", "moodle", "manual"],
+        default_value="",
+        help=(
+            "How the students get the assignments: 'exchange' (the nbgrader exchange: release and collect), "
+            "'moodle' (download for Moodle, import its submissions, export the grades), 'manual' (you hand out "
+            "the files of release/ and put the submissions in submitted/), or '' to work it out from the "
+            "configuration. The 'Manage Assignments' page asks when nothing is set up, and writes the choice."
+        )
+    ).tag(config=True)
+
+    def distribution_config(self):
+        """The configuration, read again from the files (so that a choice made in the page is seen at once)."""
+        try:
+            return self.load_config()
+        except Exception:
+            return self.config
+
     def moodle_enabled(self) -> bool:
         """The option ``moodle``, read again from the configuration files: a course that is set up while the
         server is running (from the Nbgrader menu) works without restarting it."""
-        if self.moodle:
-            return True
         try:
-            return bool(self.load_config().get("FormgradeExtension", {}).get("moodle", False))
+            options = self.load_config().get("FormgradeExtension", {})
         except Exception:
-            return False
+            options = {}
+        # a method chosen in the page (FormgradeExtension.distribution) wins over the option `moodle`
+        chosen = options.get("distribution", "") or self.distribution
+        if chosen:
+            return chosen == "moodle"
+        return bool(self.moodle or options.get("moodle", False))
 
     debug = Bool(
         True,
