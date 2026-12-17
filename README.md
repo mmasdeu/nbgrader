@@ -45,6 +45,17 @@ Campus Virtual of the Universitat Autònoma de Barcelona, UAB):
 compiled). JupyterLab (4.2 or later) and Notebook 7 are installed for you. If you use SageMath notebooks, the Sage
 kernel must be available to Jupyter.
 
+> **SageMath installed outside the environment** (for example by the system, in `/usr/share/jupyter/kernels/sagemath`):
+> its kernel starts with the command `python`, which Jupyter replaces by the Python of the environment, which has no
+> Sage, so the kernel dies at once (and autograding with it fails). Give the environment its own copy of the kernel
+> with the full path of Sage's Python, which wins over the system one in that environment only:
+>
+> ```
+> K=$CONDA_PREFIX/share/jupyter/kernels/sagemath
+> mkdir -p $K && cp /usr/share/jupyter/kernels/sagemath/* $K/
+> sed -i 's|"python"|"/usr/bin/python"|' $K/kernel.json    # the Python that has Sage: check with  /usr/bin/python -c "import sage"
+> ```
+
 Use a **new environment**: this fork replaces the original nbgrader if both are installed in the same one.
 
 ```

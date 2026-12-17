@@ -92,7 +92,9 @@ var nbgGuide = (function () {
              text: "Click “Add new assignment…” below the table. Use letters, numbers, - and _ in the name."},
             {key: "write", title: "Write it and generate the student version", done: atLeast("generated"),
              text: "Click the name of the assignment to open its folder; + notebook adds a notebook from a template. " +
-                   "In the notebook, the Create assignment button of the toolbar marks the cells. Then press Generate (the cap icon)."},
+                   "In the notebook, the Create assignment button of the toolbar marks the cells. Then press Generate (the cap icon). " +
+                   "For an exam handed in on paper, tick Exam in the pencil dialog of the assignment before generating: " +
+                   "the students' notebooks get a Submit button that locks them and shows a code to copy on paper."},
             {key: "handout", title: "Hand it out", done: atLeast("released") || atLeast("collected"), text: text.handout},
             {key: "collect", title: "Collect the submissions", done: atLeast("collected"), text: text.collect},
             {key: "grade", title: "Grade", done: atLeast("graded"),
