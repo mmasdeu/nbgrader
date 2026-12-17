@@ -67,9 +67,9 @@ var nbgGuide = (function () {
         var method = state ? state.method : null;
         var text = {
             moodle: {
-                handout: "Moodle: download gives the student version: upload it to the assignment in Moodle.",
+                handout: "Download for Moodle gives the student version: upload it to the assignment in Moodle.",
                 collect: "In Moodle, download all the submissions (not in folders) and the grading worksheet, then click Import from Moodle.",
-                giveback: "Export to Moodle generates the feedback and gives the grades worksheet and the feedback zip: upload both to Moodle."
+                giveback: "Export to Moodle generates the feedback and gives the grades worksheet and the feedback zip: download them and upload both to Moodle."
             },
             exchange: {
                 handout: "Release (the cloud icon) puts the assignment in the students' Assignment List in JupyterLab.",
@@ -77,7 +77,7 @@ var nbgGuide = (function () {
                 giveback: "Generate feedback, then Release feedback: the students fetch it from their Assignment List."
             },
             manual: {
-                handout: "Give the students the files of release/<assignment>/ (the Preview icon opens that folder).",
+                handout: "Give the students the files of release/<assignment>/ (the Preview icon opens that folder), then click Mark as handed out.",
                 collect: "Put each student's notebooks in submitted/<student id>/<assignment>/ (or use nbgrader zip_collect).",
                 giveback: "Generate feedback writes it to feedback/<student id>/<assignment>/; nbgrader export writes the grades to a CSV file."
             }
@@ -99,7 +99,9 @@ var nbgGuide = (function () {
             {key: "collect", title: "Collect the submissions", done: atLeast("collected"), text: text.collect},
             {key: "grade", title: "Grade", done: atLeast("graded"),
              text: "Click the number of submissions: Autograde all grades them all; then grade by hand, in Manual Grading, what needs it."},
-            {key: "giveback", title: "Give the grades and feedback back", done: atLeast("feedback") && method !== "moodle",
+            {key: "giveback", title: "Give the grades and feedback back",
+             done: method === "moodle" ? any(function (m) { return m.get("given_back") && m.get("next_step") === null; })
+                                       : atLeast("feedback"),
              text: text.giveback}
         ];
     };

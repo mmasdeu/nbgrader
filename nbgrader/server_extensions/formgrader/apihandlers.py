@@ -20,7 +20,7 @@ from ...latepenalty import get_late_penalty_plugin, update_late_penalty
 from ...moodle.profile import ProfileError, complete_course, create_course, has_header, valid_course_id
 from ...moodle.profile import PROFILES, LANGUAGE_NAMES
 from ...distribution import METHODS, create_exchange_folder, write_options
-from ... import exam_submit
+from ... import exam_submit, progress
 
 
 def _parse_number(data: dict, key: str) -> Optional[float]:
@@ -357,6 +357,33 @@ class NotebookTemplatesHandler(BaseApiHandler):
                                  "kernel": ""})
         kernels, default = _template_kernels(specs)
         self.write(json.dumps({"templates": templates, "kernels": kernels, "default_kernel": default}))
+
+
+class ProgressHandler(BaseApiHandler):
+    @web.authenticated
+    @check_xsrf
+    @check_notebook_dir
+    def post(self, assignment_id):
+        """Record a step done outside nbgrader (``{"event": "handed_out" | "given_back", "done": true | false}``),
+        see :mod:`nbgrader.progress`; answers with the assignment."""
+        data = self.get_json_body()
+        if not isinstance(data, dict) or data.get("event") not in progress.EVENTS:
+            raise web.HTTPError(400, reason="Expected an event: " + ", ".join(progress.EVENTS))
+        if self.api.get_assignment(assignment_id) is None:
+            raise web.HTTPError(404, reason="No such assignment")
+        progress.mark(self.coursedir.root, assignment_id, data["event"], data.get("done", True) is not False)
+        self.write(json.dumps(self.api.get_assignment(assignment_id)))
+
+
+class CourseSettingsHandler(BaseApiHandler):
+    @web.authenticated
+    @check_xsrf
+    @check_notebook_dir
+    def get(self):
+        """The settings of the course, explained (the "Course settings" dialog of the formgrader)."""
+        from .course_settings import describe
+        config, files = self.settings['nbgrader_formgrader'].load_config_and_files()
+        self.write(json.dumps(describe(config, files, self.coursedir.root)))
 
 
 class SubmissionHashesHandler(BaseApiHandler):
@@ -707,6 +734,8 @@ class MoodleReleaseHandler(MoodleHandler):
         ) if os.path.isdir(folder) else []
         if not files:
             raise web.HTTPError(404, reason="Generate the assignment first: there is nothing in the release folder")
+        # the next step of the assignment is to import the submissions (see nbgrader.progress)
+        progress.mark(self.coursedir.root, assignment_id, "handed_out")
         if len(files) == 1:
             self.send_file(os.path.join(folder, files[0]))
             return
@@ -783,6 +812,9 @@ class MoodleDownloadHandler(MoodleHandler):
     def get(self, assignment_id, kind):
         self.check_moodle(assignment_id)
         exports = os.path.join(self.coursedir.root, "exports")
+        if os.path.isfile(os.path.join(exports, assignment_id + (".csv" if kind == "grades" else "_feedback.zip"))):
+            # the grades go back to Moodle: the assignment is done (see nbgrader.progress)
+            progress.mark(self.coursedir.root, assignment_id, "given_back")
         if kind == "grades":
             self.send_file(os.path.join(exports, assignment_id + ".csv"), content_type="text/csv; charset=utf-8")
         else:
@@ -843,6 +875,8 @@ default_handlers = [
     (r"/formgrader/api/moodle/([^/]+)/download/(grades|feedback)", MoodleDownloadHandler),
     (r"/formgrader/api/assignment/([^/]+)/notebook", AddNotebookHandler),
     (r"/formgrader/api/assignment/([^/]+)/hashes", SubmissionHashesHandler),
+    (r"/formgrader/api/assignment/([^/]+)/progress", ProgressHandler),
+    (r"/formgrader/api/course_settings", CourseSettingsHandler),
     (r"/formgrader/api/assignment/([^/]+)", AssignmentHandler),
     (r"/formgrader/api/assignment/([^/]+)/assign", AssignHandler),
     (r"/formgrader/api/assignment/([^/]+)/unrelease", UnReleaseHandler),

@@ -112,15 +112,21 @@ class TestWriteOptions:
 class TestNextStep:
 
     def stage(self, method, generated=True, released=False, releaseable=False,
-              submissions=0, autograded=0, manual=0, feedback=0):
-        return assignment_stage(generated, released, releaseable, submissions, autograded, manual, feedback, method)
+              submissions=0, autograded=0, manual=0, feedback=0, handed_out=False, given_back=False):
+        return assignment_stage(generated, released, releaseable, submissions, autograded, manual, feedback, method,
+                                handed_out, given_back)
 
     def test_moodle(self):
-        assert self.stage("moodle") == ("generated", "moodle_import")
+        # downloading the student version hands it out, downloading the export gives the grades back
+        assert self.stage("moodle") == ("generated", "moodle_download")
+        assert self.stage("moodle", handed_out=True) == ("released", "moodle_import")
         assert self.stage("moodle", submissions=3) == ("collected", "autograde")
         assert self.stage("moodle", submissions=3, autograded=3, manual=1) == ("autograded", "grade")
         assert self.stage("moodle", submissions=3, autograded=3) == ("graded", "moodle_export")
         assert self.stage("moodle", submissions=3, autograded=3, feedback=3) == ("feedback", "moodle_export")
+        assert self.stage("moodle", submissions=3, autograded=3, feedback=3, given_back=True) == ("feedback", None)
+        # graded again after a new import: export again
+        assert self.stage("moodle", submissions=4, autograded=4, feedback=3, given_back=True) == ("graded", "moodle_export")
 
     def test_exchange(self):
         assert self.stage("exchange", releaseable=True) == ("generated", "release")
@@ -130,7 +136,9 @@ class TestNextStep:
         assert self.stage("exchange", releaseable=False) == ("generated", None)
 
     def test_manual(self):
-        assert self.stage("manual", releaseable=True) == ("generated", None)       # even if an exchange works
+        # even if an exchange works: the instructor says when it was handed out
+        assert self.stage("manual", releaseable=True) == ("generated", "mark_handed_out")
+        assert self.stage("manual", handed_out=True) == ("released", None)
         assert self.stage("manual", submissions=2, autograded=2) == ("graded", "generate_feedback")
         assert self.stage("manual", submissions=2, autograded=2, feedback=2) == ("feedback", None)
 
@@ -138,3 +146,44 @@ class TestNextStep:
         assert self.stage(None, releaseable=True) == ("generated", "release")
         assert self.stage(None, releaseable=False) == ("generated", None)
         assert self.stage(None, generated=False) == ("draft", "generate")
+
+
+def test_progress_is_recorded(tmp_path):
+    from ... import progress
+    root = str(tmp_path)
+    assert progress.read(root) == {} and progress.events(root, "ps1") == {}
+    progress.mark(root, "ps1", "handed_out")
+    progress.mark(root, "ps1", "given_back")
+    progress.mark(root, "ps2", "handed_out")
+    assert set(progress.events(root, "ps1")) == {"handed_out", "given_back"}
+    progress.mark(root, "ps1", "given_back", done=False)
+    progress.mark(root, "ps2", "handed_out", done=False)
+    assert progress.read(root) == {"ps1": {"handed_out": progress.events(root, "ps1")["handed_out"]}}
+    with pytest.raises(ValueError):
+        progress.mark(root, "ps1", "graded")
+    (tmp_path / progress.FILE_NAME).write_text("not json")
+    assert progress.read(root) == {}
+
+
+def test_course_settings_are_explained(tmp_path):
+    from traitlets.config import Config
+    from ...distribution import write_options
+    from ...server_extensions.formgrader.course_settings import describe
+    write_options(str(tmp_path / "nbgrader_config.py"), {"FormgradeExtension.distribution": "moodle"})
+    c = Config()
+    c.CourseDirectory.course_id = "alg"
+    c.FormgradeExtension.distribution = "moodle"
+    c.ExamSubmit.assignment_digits = {"e1": 5}
+    c.ServerApp.jpserver_extensions = {"nbgrader": True}     # a setting of Jupyter: not shown
+    c.Exchange.rooot = "/srv"                                # a typo: shown, flagged
+    info = describe(c, [str(tmp_path / "nbgrader_config.py"), "/etc/jupyter/jupyter_config.json"], str(tmp_path))
+    assert info["files"] == [str(tmp_path / "nbgrader_config.py")]
+    sections = {s["name"]: s for s in info["sections"]}
+    assert list(sections) == ["CourseDirectory", "FormgradeExtension", "Exchange", "ExamSubmit"]
+    course_id = sections["CourseDirectory"]["options"][0]
+    assert course_id["value"] == "'alg'" and course_id["default"] == "''" and "unique" in course_id["help"]
+    assert course_id["known"] and not course_id["set_here"]
+    assert sections["FormgradeExtension"]["options"][0]["set_here"] is True
+    typo = sections["Exchange"]["options"][0]
+    assert typo["name"] == "rooot" and not typo["known"]
+    assert sections["ExamSubmit"]["title"] == "Exams handed in on paper"

@@ -11,6 +11,7 @@ var moodle_enabled = {{ "true" if moodle else "false" }};
 <script src="{{ base_url }}/formgrader/static/js/duedate.js"></script>
 <script src="{{ base_url }}/formgrader/static/js/manage_assignments.js"></script>
 <script src="{{ base_url }}/formgrader/static/js/guide.js"></script>
+<script src="{{ base_url }}/formgrader/static/js/course_settings.js"></script>
 <link rel="stylesheet" href="{{ base_url }}/formgrader/static/css/guide.css">
 {%- endblock -%}
 
@@ -35,22 +36,12 @@ Manage Assignments
 <div id="setup-guide" class="nbg-guide" aria-live="polite">
   <p class="nbg-guide-loading">Loading…</p>
 </div>
-{% if current_config %}
-<div class="panel-group" id="config" role="tablist" aria-multiselectable="true">
-  <div class="panel panel-default">
-    <div class="panel-heading" role="tab" id="headingConfig">
-      <h4 class="panel-title">
-        <a class="collapsed" role="button" data-toggle="collapse" data-parent="#accordion" href="#collapseConfig" aria-expanded="false" aria-controls="collapseConfig">
-          Current configuration (click to expand)
-        </a>
-      </h4>
-    </div>
-    <div id="collapseConfig" class="panel-collapse collapse" role="tabpanel" aria-labelledby="headingConfig">
-      <pre class="panel-body">{{ current_config }}</pre>
-    </div>
-  </div>
-</div>
-{% endif %}
+<!-- the settings of the course, each one explained (course_settings.js) -->
+<p class="nbg-settings-row">
+  <a href="#" id="course-settings" class="btn btn-default btn-sm" title="The settings of nbgrader_config.py, each one explained">
+    <span class="glyphicon glyphicon-cog" aria-hidden="true"></span> Course settings
+  </a>
+</p>
 {%- endblock -%}
 
 {%- block table_header -%}

@@ -94,3 +94,16 @@ body:not(.nbg-exchange) .col-exchange {
   color: #5b4300;
 }
 .nbg-alert.nbg-info { border-left-color: var(--nbg-accent); background: var(--nbg-soft); color: #3b2050; }
+
+/* the "Course settings" button and dialog (course_settings.js) */
+.nbg-settings-row { text-align: right; margin: -6px 0 10px; }
+.nbg-settings-section { margin-top: 14px; }
+.nbg-settings-section h4 { margin-bottom: 2px; }
+.nbg-settings-about { color: #666; margin-bottom: 4px; }
+.nbg-settings-table { table-layout: fixed; width: 100%; }
+.nbg-settings-table col.nbg-col-name { width: 27%; }
+.nbg-settings-table col.nbg-col-value { width: 25%; }
+.nbg-settings-table col.nbg-col-help { width: 48%; }
+.nbg-settings td code { white-space: pre-wrap; word-break: break-word; }
+.nbg-settings-table td { vertical-align: top !important; }
+.nbg-settings td.nbg-settings-help { font-size: 90%; }

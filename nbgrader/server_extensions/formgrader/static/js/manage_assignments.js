@@ -54,6 +54,8 @@ var NEXT_STEPS = {
     grade: {label: "Grade manually", page: "manage_submissions"},
     generate_feedback: {label: "Generate feedback", method: "generate_feedback"},
     release_feedback: {label: "Release feedback", method: "release_feedback"},
+    moodle_download: {label: "Download for Moodle", method: "moodleDownload"},
+    mark_handed_out: {label: "Mark as handed out", method: "markHandedOut"},
     moodle_import: {label: "Import from Moodle", method: "moodleImport"},
     moodle_export: {label: "Export to Moodle", method: "moodleExport"}
 };
@@ -258,7 +260,9 @@ var AssignmentUI = Backbone.View.extend({
                 }, this));
         }, this);
         var group = $("<div/>").addClass("moodle-buttons");
-        group.append(make("Moodle: download", "Download the student version, to upload it to Moodle", "moodleDownload"));
+        if (nextMethod !== "moodleDownload") {
+            group.append(make("Moodle: download", "Download the student version, to upload it to Moodle", "moodleDownload"));
+        }
         if (nextMethod !== "moodleImport") {
             group.append(" ").append(make("Moodle: import", "Import the submissions from the zip and the worksheet downloaded from Moodle", "moodleImport"));
         }
@@ -272,8 +276,28 @@ var AssignmentUI = Backbone.View.extend({
         return base_url + "/formgrader/api/moodle/" + encodeURIComponent(this.model.get("name")) + "/" + what;
     },
 
+    // the download is also recorded as handing the assignment out (nbgrader/progress.py): the row and the
+    // guide move on to importing the submissions
     moodleDownload: function () {
         window.location = this.moodleUrl("release");
+        this.refreshSoon();
+    },
+
+    refreshSoon: function () {
+        var model = this.model;
+        window.setTimeout(function () { model.fetch(); }, 1500);
+    },
+
+    // handing out by hand: nbgrader cannot see it, the instructor says so
+    markHandedOut: function () {
+        var model = this.model;
+        $.ajax({
+            type: "POST",
+            url: base_url + "/formgrader/api/assignment/" + encodeURIComponent(model.get("name")) + "/progress",
+            contentType: "application/json",
+            data: JSON.stringify({event: "handed_out"})
+        }).done(function () { model.fetch(); })
+          .fail(function (xhr) { createModal("error-modal", "Error", xhr.statusText || "It could not be recorded."); });
     },
 
     // choose the zip and the worksheet that were downloaded from Moodle, and collect the submissions
@@ -372,9 +396,11 @@ var AssignmentUI = Backbone.View.extend({
                     response["log"]);
                 var list = $("<ul/>").addClass("moodle-downloads");
                 _.each(response["files"], function (file) {
+                    // downloading them is recorded as giving the grades back (nbgrader/progress.py)
                     list.append($("<li/>").append($("<a/>")
                         .attr("href", self.moodleUrl("download/" + file.kind))
-                        .text(file.name + " (" + Math.max(1, Math.round(file.size / 1024)) + " KB)")));
+                        .text(file.name + " (" + Math.max(1, Math.round(file.size / 1024)) + " KB)")
+                        .click(function () { self.refreshSoon(); })));
                 });
                 modal.find(".modal-body").prepend(list);
             })

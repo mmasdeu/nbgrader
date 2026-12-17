@@ -126,7 +126,8 @@ class TestNbGraderAPI(BaseTestApp):
             'duedate_notimezone',
             'max_task_score', 'average_task_score',
             'generated', 'num_autograded', 'num_needs_manual_grade',
-            'num_feedback_generated', 'stage', 'next_step', 'exam_submit', 'exam_algorithm', 'exam_digits'])
+            'num_feedback_generated', 'stage', 'next_step', 'exam_submit', 'exam_algorithm', 'exam_digits',
+            'handed_out', 'given_back'])
 
         default = {
             "average_code_score": 0,
@@ -156,7 +157,9 @@ class TestNbGraderAPI(BaseTestApp):
             "next_step": "generate",
             "exam_submit": False,
             "exam_algorithm": "md5",
-            "exam_digits": 5
+            "exam_digits": 5,
+            "handed_out": False,
+            "given_back": False
         }
 
         def generated(target):

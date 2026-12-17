@@ -92,12 +92,16 @@ class FormgradeExtension(NbGrader):
         return relpath
 
     def load_config(self):
+        return self.load_config_and_files()[0]
+
+    def load_config_and_files(self):
+        """The configuration read from the files, and the files it was read from."""
         app = NbGrader()
         app.load_cwd_config = self.load_cwd_config
         app.config_dir = self.config_dir
         app.load_config_file()
 
-        return app.config
+        return app.config, list(getattr(app, "loaded_config_files", []))
 
     @default("classes")
     def _classes_default(self):

@@ -9,7 +9,7 @@ import warnings
 from traitlets.config import LoggingConfigurable, Config, get_config
 from traitlets import Instance, Enum, Unicode, observe
 
-from .. import exam_submit
+from .. import exam_submit, progress
 from ..coursedir import CourseDirectory
 from ..converters import GenerateAssignment, Autograde, GenerateFeedback, GenerateSolution
 from ..exchange import ExchangeFactory, ExchangeError
@@ -24,19 +24,23 @@ ASSIGNMENT_STAGES = ["draft", "generated", "released", "collected", "autograded"
 
 def assignment_stage(
     generated, released, releaseable, num_submissions, num_autograded,
-    num_needs_manual_grade, num_feedback, method=None
+    num_needs_manual_grade, num_feedback, method=None, handed_out=False, given_back=False
 ):
     """Work out where an assignment is in its workflow, and what the next step is.
 
     Returns a pair ``(stage, next_step)``. ``stage`` is one of
     :data:`ASSIGNMENT_STAGES`; ``next_step`` is one of ``generate``, ``release``,
     ``collect``, ``moodle_import``, ``autograde``, ``grade``, ``generate_feedback``,
-    ``release_feedback``, ``moodle_export``, or None when there is nothing left to do (or
-    the next step is not done in the formgrader, e.g. handing out files by hand).
+    ``release_feedback``, ``moodle_download``, ``moodle_export``, ``mark_handed_out``, or None
+    when there is nothing left to do (or the next step is not done in the formgrader).
 
     ``method`` is how the students get the assignments (see :mod:`nbgrader.distribution`):
     ``exchange``, ``moodle``, ``manual`` or None (not set up). Without it, the exchange is
     used when it works (``releaseable``), as before.
+
+    ``handed_out`` and ``given_back`` are the steps done outside nbgrader that the formgrader
+    recorded (see :mod:`nbgrader.progress`): the student version downloaded for Moodle (or
+    marked as handed out by hand), and the export for Moodle downloaded.
     """
     if method is None and releaseable:
         method = "exchange"
@@ -45,7 +49,9 @@ def assignment_stage(
         return "draft", "generate"
     if num_submissions == 0:
         if method == "moodle":
-            return "generated", "moodle_import"
+            return ("released", "moodle_import") if handed_out else ("generated", "moodle_download")
+        if method == "manual":
+            return ("released", None) if handed_out else ("generated", "mark_handed_out")
         if not released:
             return "generated", ("release" if exchange else None)
         return "released", ("collect" if exchange else None)
@@ -54,7 +60,9 @@ def assignment_stage(
     if num_needs_manual_grade > 0:
         return "autograded", "grade"
     if method == "moodle":
-        # exporting for Moodle generates the feedback itself
+        # exporting for Moodle generates the feedback itself; it is given back once the export is downloaded
+        if num_feedback >= num_autograded and given_back:
+            return "feedback", None
         return ("graded" if num_feedback < num_autograded else "feedback"), "moodle_export"
     if num_feedback < num_autograded:
         return "graded", "generate_feedback"
@@ -498,6 +506,9 @@ class NbGraderAPI(LoggingConfigurable):
             self.coursedir.feedback_directory,
             student_id='*',
             assignment_id=assignment_id)))
+        recorded = progress.events(self.coursedir.root, assignment_id)
+        assignment["handed_out"] = "handed_out" in recorded
+        assignment["given_back"] = "given_back" in recorded
         assignment["stage"], assignment["next_step"] = assignment_stage(
             assignment["generated"],
             assignment["status"] == "released",
@@ -506,7 +517,9 @@ class NbGraderAPI(LoggingConfigurable):
             assignment["num_autograded"],
             assignment["num_needs_manual_grade"],
             assignment["num_feedback_generated"],
-            self.distribution)
+            self.distribution,
+            assignment["handed_out"],
+            assignment["given_back"])
         # an exam handed in on paper: its notebooks get the Submit button (see nbgrader.exam_submit)
         assignment["exam_submit"] = exam_submit.is_exam(self.config, assignment_id)
         assignment["exam_algorithm"] = exam_submit.exam_algorithm(self.config, assignment_id)

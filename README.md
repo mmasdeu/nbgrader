@@ -108,7 +108,11 @@ jupyter lab
 In JupyterLab, the **Nbgrader** menu has the nbgrader tools. **Nbgrader → Formgrader** opens the formgrader. Its first
 page has a **Getting started** guide with the seven steps of an assignment (choose how students get it, create, write and
 generate, hand out, collect, grade, give back): the steps done are ticked, the next one is highlighted, and a button does
-the next step of the assignment that is furthest behind. *Hide guide* folds it away.
+the next step of the assignment that is furthest behind. *Hide guide* folds it away. Steps that happen outside nbgrader
+are recorded when you do them from the formgrader (in `.nbgrader_progress.json` in the course): **Download for Moodle**
+hands the assignment out, downloading the export gives the grades back, and *By hand* has a **Mark as handed out**
+button. **Course settings** (below the guide) lists every setting of `nbgrader_config.py`, with its value, its default and
+what it does.
 
 The first step is to choose **how students get their assignments**. Three cards, one click each:
 
@@ -447,13 +451,14 @@ the gradebook, the command line tools, the metadata (schema version 3) and the e
   *Mark Solution Region* on a plain code cell makes an autograded question.
 - New formgrader HTTP endpoints: `POST /formgrader/api/assignment/<id>` (creates only), `…/assignment/<id>/notebook`,
   `…/preview_student_version`, `…/update_notebook_metadata`, `…/moodle/<id>/…` and
-  `/formgrader/api/distribution`, `/formgrader/api/notebook_templates`, `…/assignment/<id>/hashes`, and for the
+  `/formgrader/api/distribution`, `/formgrader/api/notebook_templates`, `/formgrader/api/course_settings`,
+  `…/assignment/<id>/hashes`, `…/assignment/<id>/progress`, and for the
   students `/nbgrader/exam_submit`. The assignment and
   submission models have new fields (`stage`, `next_step`, `late_submission_penalty`, `final_score`, …).
 - New Python modules: `nbgrader.grading`, `nbgrader.latepenalty`, `nbgrader.preview`, `nbgrader.starter`,
-  `nbgrader.metadata_update`, `nbgrader.moodle`, `nbgrader.distribution`, `nbgrader.exam_submit`, and the preprocessors `ExamSubmit` and `SplitCells`.
+  `nbgrader.metadata_update`, `nbgrader.moodle`, `nbgrader.distribution`, `nbgrader.exam_submit`, `nbgrader.progress`, and the preprocessors `ExamSubmit` and `SplitCells`.
 
-The reasons for each change, what was tested and what was not, are in `ITEM_1.md` to `ITEM_39.md`; `PLAN.md` is the plan
+The reasons for each change, what was tested and what was not, are in `ITEM_1.md` to `ITEM_40.md`; `PLAN.md` is the plan
 they come from.
 
 ---
