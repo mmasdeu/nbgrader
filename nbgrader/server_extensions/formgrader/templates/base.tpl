@@ -10,6 +10,7 @@
   <script src="{{ base_url }}/formgrader/static/node_modules/datatables.net-bs/js/dataTables.bootstrap.js"></script>
   <script src="{{ base_url }}/formgrader/static/js/backbone_xsrf.js"></script>
   <script src="{{ base_url }}/formgrader/static/js/utils.js"></script>
+  <script src="{{ base_url }}/formgrader/static/js/course_switcher.js"></script>
 
   <link rel="stylesheet" href="{{ base_url }}/formgrader/static/node_modules/bootstrap/dist/css/bootstrap.min.css" />
   <link rel="stylesheet" href="{{ base_url }}/formgrader/static/node_modules/datatables.net-bs/css/dataTables.bootstrap.css">
@@ -31,6 +32,8 @@
         <div class="page-header">
           <h1>nbgrader</h1>
         </div>
+        <!-- the course shown, and the others (course_switcher.js) -->
+        <div id="course-switcher" class="course-switcher"></div>
       </div>
       <div class="col-md-8">
         <div class="page-header">

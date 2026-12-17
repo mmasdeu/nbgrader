@@ -171,6 +171,17 @@ class ExamSubmitHandler(JupyterHandler):
         self.finish(json.dumps(result))
 
 
+class RoleHandler(JupyterHandler):
+    """Is the folder of Jupyter a course (the Nbgrader menu then offers the formgrader first) or a student's folder
+    (the menu offers the assignments)? See :mod:`nbgrader.courses`."""
+
+    @web.authenticated
+    def get(self):
+        from ... import courses
+        root = getattr(self.contents_manager, "root_dir", None) or self.settings.get("server_root_dir") or os.getcwd()
+        self.finish(json.dumps({"course": courses.is_course(root)}))
+
+
 #-----------------------------------------------------------------------------
 # URL to handler mappings
 #-----------------------------------------------------------------------------
@@ -179,6 +190,7 @@ default_handlers = [
     (r"/assignments/validate", ValidateAssignmentHandler),
     (r"/nbgrader_version", NbGraderVersionHandler),
     (r"/nbgrader/exam_submit", ExamSubmitHandler),
+    (r"/nbgrader/role", RoleHandler),
 ]
 
 

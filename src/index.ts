@@ -77,11 +77,33 @@ const availableExtensionsManager: JupyterFrontEndPlugin<void> = {
     nbgraderMenu.id = 'jp-mainmenu-nbgrader';
     nbgraderMenu.title.label = 'Nbgrader';
 
+    // One main entry for each kind of user. In the folder of a course (an instructor): the Formgrader, whose
+    // pages switch between courses (this replaces Course List and Formgrader (local), still in the palette),
+    // and the Create assignment mode; then the students' list. Elsewhere (a student): the assignments, and the
+    // formgrader for an instructor who starts a course there.
+    const role = (async (): Promise<boolean> => {
+      try {
+        const settings = ServerConnection.makeSettings();
+        const response = await ServerConnection.makeRequest(
+          URLExt.join(settings.baseUrl, 'nbgrader', 'role'), {}, settings);
+        return response.ok ? !!(await response.json()).course : false;
+      } catch {
+        return false;
+      }
+    })();
+
     if (mainExtensions || labShell) {
-      nbgraderMenu.addItem({ command: commandIDs.openAssignmentsList });
-      nbgraderMenu.addItem({ command: commandIDs.openCoursesList });
-      nbgraderMenu.addItem({ command: commandIDs.openFormgrader });
-      nbgraderMenu.addItem({ command: commandIDs.openFormgraderLocal });
+      void role.then(course => {
+        if (course) {
+          nbgraderMenu.insertItem(0, { command: commandIDs.openFormgrader });
+          nbgraderMenu.addItem({ type: 'separator' });
+          nbgraderMenu.addItem({ command: commandIDs.openAssignmentsList, args: { label: "Students' Assignment List" } });
+        } else {
+          nbgraderMenu.insertItem(0, { command: commandIDs.openAssignmentsList, args: { label: 'Assignments' } });
+          nbgraderMenu.addItem({ type: 'separator' });
+          nbgraderMenu.addItem({ command: commandIDs.openFormgrader, args: { label: 'Formgrader (for Instructors)…' } });
+        }
+      });
 
       if (palette) {
         palette.addItem({
@@ -104,7 +126,18 @@ const availableExtensionsManager: JupyterFrontEndPlugin<void> = {
     }
 
     if (createExtension || labShell) {
-      nbgraderMenu.addItem({ command: commandIDs.openCreateAssignment });
+      // (the Create assignment mode is for an instructor's notebooks: after the Formgrader in a course)
+      if (labShell || mainExtensions) {
+        void role.then(course => {
+          if (course) {
+            nbgraderMenu.insertItem(1, { command: commandIDs.openCreateAssignment });
+          } else {
+            nbgraderMenu.addItem({ command: commandIDs.openCreateAssignment });
+          }
+        });
+      } else {
+        nbgraderMenu.addItem({ command: commandIDs.openCreateAssignment });
+      }
 
       if (palette) {
         palette.addItem({
@@ -140,7 +173,7 @@ const assignmentListExtension: JupyterFrontEndPlugin<void> = {
     });
 
     app.commands.addCommand(commandIDs.openAssignmentsList, {
-      label: 'Assignment List',
+      label: args => (args.label as string) || 'Assignment List',
       execute: () => {
         if(!widget || widget.isDisposed){
           const content = new AssignmentListWidget(app);
@@ -307,7 +340,7 @@ const formgraderExtension: JupyterFrontEndPlugin<void> = {
 
     // Command to open formgrader
     app.commands.addCommand(commandIDs.openFormgrader, {
-      label: 'Formgrader',
+      label: args => (args.label as string) || 'Formgrader',
       execute: args => {
         const settings = ServerConnection.makeSettings();
         let url = (args.url as string) || URLExt.join(settings.baseUrl, 'formgrader');

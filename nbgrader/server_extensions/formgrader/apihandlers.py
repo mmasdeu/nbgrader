@@ -20,7 +20,7 @@ from ...latepenalty import get_late_penalty_plugin, update_late_penalty
 from ...moodle.profile import ProfileError, complete_course, create_course, has_header, valid_course_id
 from ...moodle.profile import PROFILES, LANGUAGE_NAMES
 from ...distribution import METHODS, create_exchange_folder, write_options
-from ... import exam_submit, progress
+from ... import courses, exam_submit, progress
 
 
 def _parse_number(data: dict, key: str) -> Optional[float]:
@@ -373,6 +373,40 @@ class ProgressHandler(BaseApiHandler):
             raise web.HTTPError(404, reason="No such assignment")
         progress.mark(self.coursedir.root, assignment_id, data["event"], data.get("done", True) is not False)
         self.write(json.dumps(self.api.get_assignment(assignment_id)))
+
+
+class CoursesHandler(BaseApiHandler):
+    """The courses that the formgrader can open (the course switcher of its pages, see :mod:`nbgrader.courses`): the
+    current one, the courses found in the folder of Jupyter, and the ones opened recently."""
+
+    def server_root(self):
+        return os.path.abspath(self.settings.get("server_root_dir") or os.getcwd())
+
+    @web.authenticated
+    @check_xsrf
+    def get(self):
+        root = self.server_root()
+        current = courses.describe(self.coursedir.root, root)
+        found = courses.discover(root)
+        known = {c["path"] for c in found} | {current["path"]}
+        recent = [courses.describe(p, root) for p in courses.recent()
+                  if p not in known and os.path.isdir(p) and courses.inside(p, root) and courses.is_course(p)]
+        self.write(json.dumps({"root": root, "current": current, "found": found, "recent": recent}))
+
+    @web.authenticated
+    @check_xsrf
+    def post(self):
+        """Check a folder typed by the instructor (relative to the folder of Jupyter): where it is, and whether it
+        is a course already (if not, the formgrader can set it up)."""
+        data = self.get_json_body() or {}
+        relative = str(data.get("path", "")).strip().strip("/")
+        root = self.server_root()
+        path = os.path.abspath(os.path.join(root, relative))
+        if not courses.inside(path, root):
+            raise web.HTTPError(400, reason="The folder must be inside the folder of Jupyter")
+        if not os.path.isdir(path):
+            raise web.HTTPError(404, reason="No such folder: {}".format(relative or "."))
+        self.write(json.dumps(courses.describe(path, root)))
 
 
 class CourseSettingsHandler(BaseApiHandler):
@@ -877,6 +911,7 @@ default_handlers = [
     (r"/formgrader/api/assignment/([^/]+)/hashes", SubmissionHashesHandler),
     (r"/formgrader/api/assignment/([^/]+)/progress", ProgressHandler),
     (r"/formgrader/api/course_settings", CourseSettingsHandler),
+    (r"/formgrader/api/courses", CoursesHandler),
     (r"/formgrader/api/assignment/([^/]+)", AssignmentHandler),
     (r"/formgrader/api/assignment/([^/]+)/assign", AssignHandler),
     (r"/formgrader/api/assignment/([^/]+)/unrelease", UnReleaseHandler),

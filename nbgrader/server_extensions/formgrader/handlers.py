@@ -1,4 +1,6 @@
 import os
+
+from ... import courses
 import re
 import sys
 import json
@@ -31,6 +33,9 @@ class FormgraderHandler(BaseHandler):
                 formgrader.config_dir = jupyter_config_dir()
                 formgrader.initialize([])
             formgrader.load_cwd_config = True
+        # the course switcher of the pages lists the courses opened recently
+        if courses.is_course(self.coursedir.root):
+            courses.remember(self.coursedir.root)
         self.redirect(f"{self.base_url}/formgrader/manage_assignments")
 
 
