@@ -19,8 +19,9 @@ import {
 import {
   choiceCellSource,
   choiceSupported,
+  notebookChoiceLanguage,
+  texts as choiceTexts,
   cleanOptions,
-  DEFAULT_OPTIONS,
   defaultPenalty,
   LETTERS,
   MIN_OPTIONS,
@@ -586,12 +587,17 @@ export class CellBadges implements IDisposable {
     const previous = parseChoice(source);
     const previousTests = previous === null ? null : parseTests(source);
     const invalid: string[] = [];
+    // a question keeps its language; a new one takes that of the others in the notebook
+    const language =
+      previous?.language ??
+      notebookChoiceLanguage(Array.from(model.cells).map(c => (c.type === 'code' ? c.sharedModel.getSource() : '')));
+    const defaults = choiceTexts(language).options;
 
     // the options: at least two (keep what the question had, or start with defaults)
-    let options = input.options === undefined ? (previous?.options ?? [...DEFAULT_OPTIONS]) : cleanOptions(input.options);
+    let options = input.options === undefined ? (previous?.options ?? [...defaults]) : cleanOptions(input.options);
     if (options.length < MIN_OPTIONS) {
       invalid.push('options');
-      options = previous ? previous.options : [...DEFAULT_OPTIONS];
+      options = previous ? previous.options : [...defaults];
     }
     const correctGiven = input.correct === undefined ? previous?.correct ?? 0 : parseInt(input.correct, 10) || 0;
     const correct = Math.min(Math.max(correctGiven, 0), options.length - 1);
@@ -623,7 +629,7 @@ export class CellBadges implements IDisposable {
       kind => suggestId(cells, index, kind)
     );
     CellModel.setNbgraderData(result.data, cell);
-    const written = choiceCellSource(options, correct, question, penalty);
+    const written = choiceCellSource(options, correct, question, penalty, language);
     if (source !== written) {
       cell.sharedModel.setSource(written);
     }

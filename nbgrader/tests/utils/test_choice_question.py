@@ -110,3 +110,27 @@ def test_preview_escapes_the_options():
     box = _choice_box(["<b>x</b> & y", "z"], "n")
     assert "<b>x</b>" not in box
     assert "&lt;b&gt;x&lt;/b&gt; &amp; y" in box
+
+
+def test_the_question_can_be_in_catalan_or_spanish():
+    from ...choice import CHOICE_HEADERS, choice_cell_source, without_question
+    for language in ("ca", "es"):
+        source = ANSWER.replace(CHOICE_HEADERS["en"], CHOICE_HEADERS[language])
+        question, options = choice_question(source)
+        assert options == ["Paris", "Rome", "Madrid", "Berlin"] and "capital" in question
+        assert without_question(source).split("\n")[0] == CHOICE_HEADERS[language]
+    assert choice_question("# Pregunta de resposta múltiple\n#   A) a\n#   B) b\nanswer = None") is None
+
+
+def test_choice_cell_source_is_what_the_lab_extension_writes():
+    """choice_cell_source (Python) writes the same cell as choiceCellSource (choice.ts)."""
+    from ...choice import CHOICE_HEADERS, CHOICE_ONE_OF, choice_cell_source
+    question = "Which is the **capital** of Spain?\n\nUse $x$ if needed."
+    written = choice_cell_source(question, ["Paris", "Rome", "Madrid", "Berlin"], 2)
+    assert written == ANSWER + "\n\n### AUTOGRADER TESTS\n" + TESTS
+    catalan = choice_cell_source(question, ["Paris", "Rome", "Madrid", "Berlin"], 2, language="ca")
+    assert catalan.split("\n")[0] == CHOICE_HEADERS["ca"]
+    assert '"{}: A, B, C, D"'.format(CHOICE_ONE_OF["ca"]) in catalan
+    no_penalty = choice_cell_source(question, ["Yes", "No"], 0, penalty=0)
+    assert 'assert answer == "A"' in no_penalty and "fraction" not in no_penalty
+    assert '"fraction": -1}' in choice_cell_source(question, ["Yes", "No"], 0)

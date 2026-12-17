@@ -9,7 +9,7 @@
  * from its text. That also keeps the correct answer out of the notebook the
  * students get, since it is only in the solution region and the hidden tests.
  *
- *     # Multiple choice question: ...
+ *     # Multiple choice question: ...   (or the same in Catalan or Spanish)
  *     # The question, in **Markdown**.
  *     #   A) first option
  *     #   B) second option
@@ -50,7 +50,57 @@ export const MIN_OPTIONS = 2;
 
 export const DEFAULT_OPTIONS = ['First option', 'Second option', 'Third option'];
 
-const HEADER = '# Multiple choice question: set `answer` to the letter of your choice, e.g. answer = "A".';
+/**
+ * The languages of the text that a question shows in its cell (the first line,
+ * and the message of the check): a question keeps the language it was written
+ * in, and a new question takes the language of the others in the notebook.
+ */
+export interface IChoiceTexts {
+  /** The first line of the cell. */
+  header: string;
+  /** The message of the check that the answer is one of the options. */
+  oneOf: string;
+  /** The placeholders of a new question: its title (followed by its number), text and options. */
+  title: string;
+  describe: string;
+  options: string[];
+}
+
+export const CHOICE_LANGUAGES: { [language: string]: IChoiceTexts } = {
+  en: {
+    header: '# Multiple choice question: set `answer` to the letter of your choice, e.g. answer = "A".',
+    oneOf: 'Set answer to one of',
+    title: 'Question',
+    describe: 'Describe the question here.',
+    options: ['First option', 'Second option', 'Third option']
+  },
+  ca: {
+    header: '# Pregunta de resposta múltiple: assigneu a `answer` la lletra de la resposta triada, p. ex. answer = "A".',
+    oneOf: 'Assigneu a answer una de les lletres',
+    title: 'Pregunta',
+    describe: "Escriviu aquí l'enunciat.",
+    options: ['Primera opció', 'Segona opció', 'Tercera opció']
+  },
+  es: {
+    header: '# Pregunta de respuesta múltiple: asigne a `answer` la letra de la respuesta elegida, p. ej. answer = "A".',
+    oneOf: 'Asigne a answer una de las letras',
+    title: 'Pregunta',
+    describe: 'Escriba aquí el enunciado.',
+    options: ['Primera opción', 'Segunda opción', 'Tercera opción']
+  }
+};
+
+export const DEFAULT_CHOICE_LANGUAGE = 'en';
+
+export function texts(language: string | undefined): IChoiceTexts {
+  return CHOICE_LANGUAGES[language ?? DEFAULT_CHOICE_LANGUAGE] ?? CHOICE_LANGUAGES[DEFAULT_CHOICE_LANGUAGE];
+}
+
+/** The language of a first line, or null if it is not the first line of a question. */
+function headerLanguage(line: string): string | null {
+  const found = Object.keys(CHOICE_LANGUAGES).find(language => CHOICE_LANGUAGES[language].header === line);
+  return found ?? null;
+}
 
 const OPTION_LINE = /^#   ([A-J])\) ?(.*)$/;
 
@@ -59,6 +109,8 @@ export interface IChoiceQuestion {
   /** The text of the question, in Markdown (may be empty). */
   question: string;
   options: string[];
+  /** The language of the first line (a key of CHOICE_LANGUAGES). */
+  language: string;
 }
 
 /** The question as the instructor writes it. */
@@ -99,16 +151,16 @@ function questionLines(question: string): string[] {
   return text === '' ? [] : text.split('\n').map(line => (line === '' ? '#' : `# ${line}`));
 }
 
-function head(options: string[], question: string): string[] {
-  const lines = [HEADER, ...questionLines(question)];
+function head(options: string[], question: string, language?: string): string[] {
+  const lines = [texts(language).header, ...questionLines(question)];
   options.forEach((option, i) => lines.push(`#   ${LETTERS[i]}) ${option}`));
   return lines;
 }
 
 /** The source of the answer cell (what the students get). */
-export function choiceAnswerSource(options: string[], correct: number, question = ''): string {
+export function choiceAnswerSource(options: string[], correct: number, question = '', language?: string): string {
   return [
-    ...head(options, question),
+    ...head(options, question, language),
     'answer = None',
     '### BEGIN SOLUTION',
     `answer = "${LETTERS[correct]}"`,
@@ -117,15 +169,21 @@ export function choiceAnswerSource(options: string[], correct: number, question 
 }
 
 /** The source of the answer cell once a student has chosen an option. */
-export function studentSource(options: string[], chosen: number, question = ''): string {
-  return [...head(options, question), `answer = "${LETTERS[chosen]}"`].join('\n');
+export function studentSource(options: string[], chosen: number, question = '', language?: string): string {
+  return [...head(options, question, language), `answer = "${LETTERS[chosen]}"`].join('\n');
 }
 
 /** The source of the tests cell that checks the answer cell. */
-export function choiceTestSource(count: number, correct: number, penalty = defaultPenalty(count)): string {
+export function choiceTestSource(
+  count: number,
+  correct: number,
+  penalty = defaultPenalty(count),
+  language?: string
+): string {
   const letters = Array.from({ length: count }, (_, i) => LETTERS[i]);
   const quoted = letters.map(letter => `"${letter}"`).join(', ');
-  const lines = [`assert answer in (${quoted}), "Set answer to one of: ${letters.join(', ')}"`, '### BEGIN HIDDEN TESTS'];
+  const message = `${texts(language).oneOf}: ${letters.join(', ')}`;
+  const lines = [`assert answer in (${quoted}), "${message}"`, '### BEGIN HIDDEN TESTS'];
   if (penalty > 0) {
     lines.push(
       '# a wrong answer costs a fraction of the points of the question; no answer costs nothing',
@@ -146,7 +204,8 @@ export function choiceTestSource(count: number, correct: number, penalty = defau
  */
 export function parseQuestion(source: string): IChoiceQuestion | null {
   const lines = source.split('\n');
-  if (lines[0] !== HEADER) {
+  const language = headerLanguage(lines[0]);
+  if (language === null) {
     return null;
   }
   // the comments after the header end at the line `answer = ...`
@@ -178,7 +237,7 @@ export function parseQuestion(source: string): IChoiceQuestion | null {
         .map(line => (line.startsWith('# ') ? line.slice(2) : line.slice(1)))
         .join('\n')
         .replace(/\s+$/, '');
-      return { question, options };
+      return { question, options, language };
     }
   }
   return null;
@@ -255,10 +314,25 @@ export function choiceCellSource(
   options: string[],
   correct: number,
   question = '',
-  penalty = defaultPenalty(options.length)
+  penalty = defaultPenalty(options.length),
+  language?: string
 ): string {
   return joinQuestion(
-    choiceAnswerSource(options, correct, question),
-    choiceTestSource(options.length, correct, penalty)
+    choiceAnswerSource(options, correct, question, language),
+    choiceTestSource(options.length, correct, penalty, language)
   );
+}
+
+/**
+ * The language of the questions already in a notebook (of the first one), or
+ * the default: the language a new question is written in.
+ */
+export function notebookChoiceLanguage(sources: Iterable<string>): string {
+  for (const source of sources) {
+    const language = headerLanguage(source.split('\n')[0]);
+    if (language !== null) {
+      return language;
+    }
+  }
+  return DEFAULT_CHOICE_LANGUAGE;
 }

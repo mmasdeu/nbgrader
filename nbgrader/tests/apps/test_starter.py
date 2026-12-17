@@ -1,13 +1,17 @@
+import importlib.util
 import os
 
 import nbformat
+import pytest
 
 from os.path import join
 
 from ...api import Gradebook
 from ...nbgraderformat import MetadataValidator
 from ...preprocessors import SplitCells
-from ...starter import EXAM_TEMPLATE, TEMPLATES, blank_notebook, exam_notebook, starter_notebook
+from ...choice import CHOICE_HEADERS, choice_question
+from ...starter import (EXAM_TEMPLATE, TEMPLATE_CHOICES, TEMPLATES, blank_notebook, exam_notebook,
+                        new_notebook_from_template, starter_notebook)
 from .. import run_nbgrader
 from .base import BaseTestApp
 
@@ -15,8 +19,22 @@ from .base import BaseTestApp
 class TestStarterNotebooks(BaseTestApp):
 
     def test_templates(self):
-        assert set(TEMPLATES) == {"blank", "starter", "exam", "exam_ca"}
+        assert set(TEMPLATES) == {"blank", "starter", "exam", "exam_ca", "ca_tipus", "ca_test", "ca_manual", "ca_buida"}
+        assert [name for name, _, _, _ in TEMPLATE_CHOICES] == [
+            "ca_tipus", "ca_test", "ca_manual", "ca_buida", "exam_ca", "starter", "exam", "blank"]
         assert blank_notebook().cells == []
+
+    def test_the_kernel_is_chosen_unless_the_template_has_its_own(self):
+        nb = new_notebook_from_template("ca_tipus", "sagemath")
+        assert nb.metadata.kernelspec == {"name": "sagemath", "language": "sage", "display_name": "SageMath"}
+        assert new_notebook_from_template("ca_tipus").metadata.kernelspec.name == "python3"
+        assert new_notebook_from_template("exam", "python3").metadata.kernelspec.language == "sage"
+        # an installed kernel is described as installed
+        specs = {"sagemath": {"spec": {"language": "sage", "display_name": "SageMath 10.9"}}}
+        nb = new_notebook_from_template("ca_buida", "sagemath", specs)
+        assert nb.metadata.kernelspec.display_name == "SageMath 10.9"
+        with pytest.raises(KeyError):
+            new_notebook_from_template("ca_buida", "nonexistent")
 
     def test_starter_metadata_is_valid(self):
         nb = starter_notebook()
@@ -119,3 +137,133 @@ class TestExamTemplate(BaseTestApp):
         assert "Incorrect answer" in text                # the visible part of the tests is given
         with Gradebook(db) as gb:
             assert gb.find_notebook("exam", "exam1").max_score == 10
+
+
+def _builder():
+    """tools/make_catalan_templates.py, as a module."""
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "tools", "make_catalan_templates.py")
+    if not os.path.isfile(path):
+        pytest.skip("the tools folder is not here (an installed nbgrader)")
+    spec = importlib.util.spec_from_file_location("make_catalan_templates", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+CATALAN = ["ca_tipus", "ca_test", "ca_manual", "ca_buida"]
+
+
+class TestCatalanTemplates(BaseTestApp):
+    """The Catalan templates: one of each type of question, a quiz, all graded by hand, and a blank one."""
+
+    def test_the_files_are_those_of_the_script(self, tmp_path):
+        builder = _builder()
+        builder.OUT = str(tmp_path)
+        for make in (builder.blank, builder.every_type, builder.manual, builder.quiz):
+            make()
+        for name in CATALAN:
+            assert nbformat.read(str(tmp_path / (name + ".ipynb")), 4) == TEMPLATES[name](), \
+                "run tools/make_catalan_templates.py"
+
+    @pytest.mark.parametrize("name", CATALAN)
+    def test_valid(self, name):
+        nb = TEMPLATES[name]()
+        nbformat.validate(nb)
+        MetadataValidator().validate_nb(nb)
+        ids = [c.metadata.nbgrader.grade_id for c in nb.cells if "nbgrader" in c.metadata]
+        assert len(ids) == len(set(ids))
+        split, _ = SplitCells().preprocess(TEMPLATES[name](), {})
+        ids = [c.metadata.nbgrader.grade_id for c in split.cells if "nbgrader" in c.metadata]
+        assert len(ids) == len(set(ids))
+        points = sum(c.metadata.nbgrader.get("points", 0) for c in nb.cells
+                     if "nbgrader" in c.metadata and (c.metadata.nbgrader.get("grade") or c.metadata.nbgrader.get("task")))
+        assert points == (0 if name == "ca_buida" else 10)
+        # Python and SageMath: no ^ for powers in the code
+        for cell in nb.cells:
+            if cell.cell_type == "code":
+                code = [line for line in cell.source.split("\n") if not line.lstrip().startswith("#")]
+                assert "^" not in "\n".join(code), cell.source
+
+    def test_the_types(self):
+        def types(nb):
+            found = set()
+            for cell in nb.cells:
+                meta = cell.metadata.get("nbgrader", {})
+                if meta.get("task"):
+                    found.add("task")
+                elif meta.get("grade") and meta.get("solution"):
+                    if choice_question(cell.source):
+                        found.add("choice")
+                    elif "AUTOGRADER TESTS" in cell.source:
+                        found.add("question")
+                    else:
+                        found.add("manual-" + cell.cell_type)
+                elif meta.get("solution"):
+                    found.add("answer")
+                elif meta.get("grade"):
+                    found.add("tests")
+                elif meta.get("locked"):
+                    found.add("readonly")
+            return found
+        assert types(TEMPLATES["ca_tipus"]()) == {
+            "readonly", "question", "answer", "tests", "choice", "manual-markdown", "manual-code", "task"}
+        assert types(TEMPLATES["ca_manual"]()) == {"manual-markdown", "manual-code", "task"}
+        assert types(TEMPLATES["ca_test"]()) == {"choice"}
+        assert types(TEMPLATES["ca_buida"]()) == set()
+
+    def test_the_quiz_is_in_catalan(self):
+        cells = [c for c in TEMPLATES["ca_test"]().cells if choice_question(c.source)]
+        assert len(cells) == 10
+        for cell in cells:
+            assert cell.source.split("\n")[0] == CHOICE_HEADERS["ca"]
+            assert "Assigneu a answer una de les lletres" in cell.source
+
+    def test_generate_and_autograde(self, db, course_dir, monkeypatch):
+        """With a Python kernel: the solutions get every autograded point, the notebook as released gets 0 (and
+        the tasks and written answers are left to grade by hand), a wrong choice costs 1/(n-1)."""
+        run_nbgrader(["db", "assignment", "add", "a", "--db", db])
+        for student in ("sol", "blank", "wrong"):
+            run_nbgrader(["db", "student", "add", student, "--db", db])
+            os.makedirs(join(course_dir, "submitted", student, "a"))
+        os.makedirs(join(course_dir, "source", "a"))
+        for name in CATALAN:
+            nbformat.write(new_notebook_from_template(name, "python3"), join(course_dir, "source", "a", name + ".ipynb"))
+        run_nbgrader(["generate_assignment", "a", "--db", db])
+
+        for name in CATALAN:
+            released = nbformat.read(join(course_dir, "release", "a", name + ".ipynb"), 4)
+            text = "\n".join(c.source for c in released.cells)
+            assert "SOLUTION" not in text and "HIDDEN" not in text and "Per al professor" not in text
+            nbformat.write(released, join(course_dir, "submitted", "blank", "a", name + ".ipynb"))
+            solved, _ = SplitCells().preprocess(TEMPLATES[name](), {})
+            for cell in solved.cells:
+                cell.source = "\n".join(line for line in cell.source.split("\n") if "SOLUTION" not in line)
+            nbformat.write(solved, join(course_dir, "submitted", "sol", "a", name + ".ipynb"))
+            for cell in released.cells:
+                if "answer = None" in cell.source:
+                    right = [line for line in cell.source.split("\n") if line.startswith("#   ")]
+                    # D (of four options) is right only in question 4 of the quiz; A (of two) is wrong
+                    cell.source = cell.source.replace("answer = None", 'answer = "D"' if len(right) == 4 else 'answer = "A"')
+            nbformat.write(released, join(course_dir, "submitted", "wrong", "a", name + ".ipynb"))
+        run_nbgrader(["autograde", "a", "--db", db])
+
+        with Gradebook(db) as gb:
+            def scores(name, student):
+                notebook = gb.find_submission_notebook(name, "a", student)
+                return ({g.name: g.auto_score for g in notebook.grades if g.auto_score is not None},
+                        {g.name for g in notebook.grades if g.needs_manual_grade})
+            auto, manual = scores("ca_tipus", "sol")
+            assert auto == {"pregunta-1-tests": 1, "pregunta-2-tests": 3, "pregunta-3-quadrats": 1,
+                            "pregunta-3-es-quadrat": 1, "pregunta-4-tests": 1}
+            assert manual == {"pregunta-5", "pregunta-6", "pregunta-7"}
+            auto, manual = scores("ca_test", "sol")
+            assert sum(auto.values()) == 10 and manual == set()
+            assert scores("ca_manual", "sol") == ({}, {"pregunta-1", "pregunta-2", "pregunta-3", "pregunta-4"})
+            for name in CATALAN:
+                auto, _ = scores(name, "blank")
+                assert all(score == 0 for score in auto.values())
+            auto, _ = scores("ca_test", "wrong")
+            # D is wrong in the questions of four options but question 4; A is wrong in question 7 (two options)
+            assert auto["pregunta-7-tests"] == -1
+            assert sorted(round(score, 6) for name, score in auto.items() if name != "pregunta-7-tests") == \
+                [-0.333333] * 8 + [1]

@@ -271,7 +271,7 @@ export class ChoiceBoxes implements IDisposable {
         if (instructor) {
           this._change(model, { correct: i });
         } else {
-          model.sharedModel.setSource(studentSource(options, i, question.question));
+          model.sharedModel.setSource(studentSource(options, i, question.question, question.language));
         }
       });
       const letter = document.createElement('span');

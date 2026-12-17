@@ -90,9 +90,63 @@ def exam_notebook() -> NotebookNode:
     return nbformat.read(EXAM_TEMPLATE, as_version=4)
 
 
+def _template_file(name: str):
+    path = os.path.join(os.path.dirname(__file__), "starter_notebooks", name + ".ipynb")
+
+    def read() -> NotebookNode:
+        return nbformat.read(path, as_version=4)
+    read.__doc__ = "The template ``{}`` (see ``tools/make_catalan_templates.py``).".format(name)
+    return read
+
+
 TEMPLATES = {
     "blank": blank_notebook,
     "starter": starter_notebook,
     "exam": exam_notebook,
     "exam_ca": exam_ca_notebook,
+    # in Catalan, written by tools/make_catalan_templates.py; for Python 3 and SageMath
+    "ca_tipus": _template_file("ca_tipus"),
+    "ca_test": _template_file("ca_test"),
+    "ca_manual": _template_file("ca_manual"),
+    "ca_buida": _template_file("ca_buida"),
 }
+
+#: The templates offered by the "+ notebook" dialog of the formgrader, in order: name, label, group, and the kernel
+#: of the notebook (None: the one chosen in the dialog; the code of these templates works in Python and in Sage).
+TEMPLATE_CHOICES = [
+    ("ca_tipus", "Un exemple de cada tipus de pregunta", "En català", None),
+    ("ca_test", "Qüestionari tipus test (preguntes de resposta múltiple)", "En català", None),
+    ("ca_manual", "Tot corregit a mà (respostes escrites, codi i tasques)", "En català", None),
+    ("ca_buida", "En blanc", "En català", None),
+    ("exam_ca", "Examen de SageMath: cinc problemes amb solucions i proves ocultes", "En català", "sagemath"),
+    ("starter", "Example (one cell of each kind)", "In English", None),
+    ("exam", "Exam: five problems with solutions and hidden tests (SageMath)", "In English", "sagemath"),
+    ("blank", "Empty notebook", "In English", None),
+]
+
+#: Kernels that the dialog always offers (and their kernelspec when they are not installed where the formgrader runs).
+KNOWN_KERNELS = {
+    "python3": {"name": "python3", "language": "python", "display_name": "Python 3"},
+    "sagemath": {"name": "sagemath", "language": "sage", "display_name": "SageMath"},
+}
+
+
+def kernelspec(name: str, specs: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
+    """The ``kernelspec`` metadata of a notebook for the kernel ``name``, from the installed kernels ``specs``
+    (``KernelSpecManager().get_all_specs()``) or ``KNOWN_KERNELS``. Raises KeyError for an unknown kernel."""
+    if specs and name in specs:
+        spec = specs[name].get("spec", {})
+        return {"name": name, "language": spec.get("language", ""), "display_name": spec.get("display_name", name)}
+    return dict(KNOWN_KERNELS[name])
+
+
+def new_notebook_from_template(template: str, kernel: Optional[str] = None,
+                               specs: Optional[Dict[str, Any]] = None) -> NotebookNode:
+    """A new notebook from the template ``template`` (a key of ``TEMPLATES``), for the kernel ``kernel`` unless the
+    template is written for a kernel of its own."""
+    nb = TEMPLATES[template]()
+    fixed = {name: k for name, _, _, k in TEMPLATE_CHOICES}.get(template)
+    if kernel and not fixed:
+        nb.metadata["kernelspec"] = kernelspec(kernel, specs)
+        nb.metadata.pop("language_info", None)
+    return nb

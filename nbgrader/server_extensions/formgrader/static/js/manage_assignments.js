@@ -347,15 +347,65 @@ var AssignmentUI = Backbone.View.extend({
             .val("problem1")));
         tablebody.append(namerow);
 
+        // the templates and the kernels come from the server (nbgrader.starter.TEMPLATE_CHOICES)
+        var template_select = $("<select/>").addClass("modal-notebook-template form-control")
+            .append($("<option/>").val("starter").text("Example (one cell of each kind)"));
         var templaterow = $("<tr/>");
         templaterow.append($("<td/>").addClass("align-middle").text("Start from"));
-        templaterow.append($("<td/>").append($("<select/>")
-            .addClass("modal-notebook-template form-control")
-            .append($("<option/>").val("starter").text("Example (one cell of each kind)"))
-            .append($("<option/>").val("exam").text("Exam: five problems with solutions and hidden tests (SageMath)"))
-            .append($("<option/>").val("exam_ca").text("Examen en català (sense capçalera: la posa source/header.ipynb)"))
-            .append($("<option/>").val("blank").text("Empty notebook"))));
+        templaterow.append($("<td/>").append(template_select));
         tablebody.append(templaterow);
+
+        var kernel_select = $("<select/>").addClass("modal-notebook-kernel form-control")
+            .append($("<option/>").val("").text("Python 3"));
+        var kernel_note = $("<small/>").addClass("form-text text-muted modal-notebook-kernel-note");
+        var kernelrow = $("<tr/>");
+        kernelrow.append($("<td/>").addClass("align-middle").text("Kernel"));
+        kernelrow.append($("<td/>").append(kernel_select).append(kernel_note));
+        tablebody.append(kernelrow);
+
+        var templates = {};
+        var chosen_kernel = "";
+        var sync_kernel = function () {
+            var template = templates[template_select.val()];
+            var fixed = template ? template.kernel : null;
+            if (fixed === null || fixed === undefined) {
+                kernel_select.prop("disabled", false).val(chosen_kernel);
+                kernel_note.text("");
+            } else {
+                kernel_select.prop("disabled", true);
+                if (fixed && kernel_select.find("option[value='" + fixed + "']").length) {
+                    kernel_select.val(fixed);
+                }
+                kernel_note.text(fixed ? "This template is written for this kernel." :
+                                 "The kernel of the template file.");
+            }
+        };
+        template_select.change(sync_kernel);
+        kernel_select.change(function () {
+            if (!kernel_select.prop("disabled")) {
+                chosen_kernel = kernel_select.val();
+            }
+        });
+        $.get(base_url + "/formgrader/api/notebook_templates").done(function (response) {
+            response = typeof response === "string" ? JSON.parse(response) : response;
+            template_select.empty();
+            var groups = {};
+            response.templates.forEach(function (t) {
+                templates[t.name] = t;
+                if (!groups[t.group]) {
+                    groups[t.group] = $("<optgroup/>").attr("label", t.group);
+                    template_select.append(groups[t.group]);
+                }
+                groups[t.group].append($("<option/>").val(t.name).text(t.label));
+            });
+            kernel_select.empty();
+            response.kernels.forEach(function (k) {
+                kernel_select.append($("<option/>").val(k.name)
+                    .text(k.display_name + (k.installed ? "" : " (not installed here)")));
+            });
+            chosen_kernel = response.default_kernel;
+            sync_kernel();
+        });
 
         var error = $("<p/>").addClass("modal-notebook-error text-danger").hide();
         body.append(error);
@@ -396,7 +446,8 @@ var AssignmentUI = Backbone.View.extend({
                 contentType: "application/json",
                 data: JSON.stringify({
                     "name": name,
-                    "template": modal.find("select.modal-notebook-template").val()
+                    "template": template_select.val(),
+                    "kernel": kernel_select.prop("disabled") ? "" : kernel_select.val()
                 })
             }).done(function (response) {
                 response = typeof response === "string" ? JSON.parse(response) : response;

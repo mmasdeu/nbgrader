@@ -1,4 +1,4 @@
-import { choiceCellSource, DEFAULT_OPTIONS } from './choice';
+import { choiceCellSource, texts as choiceTexts } from './choice';
 import { joinQuestion } from './question';
 import { DEFAULT_MARKERS } from './lint';
 
@@ -111,7 +111,8 @@ export interface ITemplateCell {
 export function questionTemplate(
   kind: QuestionKind,
   number: number,
-  language?: string | null
+  language?: string | null,
+  choiceLanguage?: string
 ): ITemplateCell[] {
   const prefix = commentPrefix(language);
   const prompt: ITemplateCell = {
@@ -157,7 +158,14 @@ export function questionTemplate(
       return [
         {
           cellType: 'code',
-          source: choiceCellSource(DEFAULT_OPTIONS, 0, `### Question ${number}\n\nDescribe the question here.`),
+          // in the language of the other questions of the notebook
+          source: choiceCellSource(
+            choiceTexts(choiceLanguage).options,
+            0,
+            `### ${choiceTexts(choiceLanguage).title} ${number}\n\n${choiceTexts(choiceLanguage).describe}`,
+            undefined,
+            choiceLanguage
+          ),
           nbgraderType: 'question',
           points: 1
         }

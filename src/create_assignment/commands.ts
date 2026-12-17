@@ -8,6 +8,7 @@ import { TYPE_HELP, TYPE_LABELS } from './badge';
 import { suggestId } from './ids';
 import { DEFAULT_TESTS, joinQuestion, splitQuestion } from './question';
 import { idCells } from './lint_model';
+import { notebookChoiceLanguage } from './choice';
 import { ITemplateCell, QuestionKind, questionTemplate, wrapHiddenTests, wrapSolution } from './snippets';
 
 export const COMMANDS_PLUGIN_ID = '@jupyter/nbgrader:create-assignment-commands';
@@ -113,7 +114,8 @@ function addQuestion(panel: NotebookPanel, kind: QuestionKind): void {
       questions++;
     }
   }
-  const templates = questionTemplate(kind, questions + 1, language(panel));
+  const sources = Array.from(model.cells).map(cell => (cell.type === 'code' ? cell.sharedModel.getSource() : ''));
+  const templates = questionTemplate(kind, questions + 1, language(panel), notebookChoiceLanguage(sources));
   // lay the new cells out in a copy of the notebook, so that every new id is
   // readable and different from the others
   const simulated = idCells(model.cells);

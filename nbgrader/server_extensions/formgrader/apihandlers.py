@@ -15,7 +15,7 @@ from ... import utils
 from ...api import MissingEntry
 from ...metadata_update import upgraded_metadata
 from ...preview import preview_html
-from ...starter import TEMPLATES
+from ...starter import KNOWN_KERNELS, TEMPLATE_CHOICES, TEMPLATES, new_notebook_from_template
 from ...latepenalty import get_late_penalty_plugin, update_late_penalty
 from ...moodle.profile import ExistsError, ProfileError, create_course, describe_course, valid_course_id
 from ...moodle.profile import PROFILES, LANGUAGE_NAMES
@@ -266,14 +266,54 @@ class UpdateNotebookMetadataHandler(BaseApiHandler):
             self.write(json.dumps({"success": True, "metadata": metadata}))
 
 
+def _kernel_specs():
+    """The kernels installed where the formgrader runs (``{}`` if they cannot be read)."""
+    try:
+        from jupyter_client.kernelspec import KernelSpecManager
+        return KernelSpecManager().get_all_specs()
+    except Exception:
+        return {}
+
+
+class NotebookTemplatesHandler(BaseApiHandler):
+    @web.authenticated
+    @check_xsrf
+    def get(self):
+        """The templates of the "+ notebook" dialog, and the kernels it offers (the installed ones, and Python 3 and
+        SageMath, the languages of the templates), with the default: SageMath if it is installed, else Python 3."""
+        specs = _kernel_specs()
+        templates = [
+            {"name": name, "label": label, "group": group, "kernel": kernel}
+            for name, label, group, kernel in TEMPLATE_CHOICES]
+        custom = self.settings['nbgrader_formgrader'].notebook_template
+        if custom and os.path.isfile(custom):
+            templates.insert(0, {"name": "custom", "label": os.path.basename(custom), "group": "Configured",
+                                 "kernel": ""})
+        kernels = {name: spec["display_name"] for name, spec in KNOWN_KERNELS.items()}
+        # the code of the templates is Python (SageMath is Python too)
+        for name, info in specs.items():
+            if str(info.get("spec", {}).get("language", "")).lower() in ("python", "sage"):
+                kernels[name] = info.get("spec", {}).get("display_name", name)
+        installed = set(specs)
+        default = "sagemath" if "sagemath" in installed else "python3"
+        self.write(json.dumps({
+            "templates": templates,
+            "kernels": [{"name": name, "display_name": label, "installed": name in installed}
+                        for name, label in sorted(kernels.items(), key=lambda item: item[1].lower())],
+            "default_kernel": default,
+        }))
+
+
 class AddNotebookHandler(BaseApiHandler):
     @web.authenticated
     @check_xsrf
     @check_notebook_dir
     def post(self, assignment_id):
         """Create a new notebook in the source directory of an assignment, from
-        a template: ``blank``, ``starter`` (an example of each kind of cell), ``exam`` (a complete exam), or
-        ``custom`` (the file set in ``FormgradeExtension.notebook_template``)."""
+        a template: a key of ``nbgrader.starter.TEMPLATES`` (``blank``, ``starter``, ``exam``, the Catalan ``ca_*``,
+        ...) or ``custom`` (the file set in ``FormgradeExtension.notebook_template``). ``kernel`` (optional) is the
+        kernel of the notebook (``python3``, ``sagemath``, or any installed kernel), for the templates that are not
+        written for a kernel of their own."""
         data = self.get_json_body()
         if not isinstance(data, dict):
             raise web.HTTPError(400, reason="Expected a JSON object with a 'name'")
@@ -284,6 +324,10 @@ class AddNotebookHandler(BaseApiHandler):
             raise web.HTTPError(
                 400, reason="Invalid notebook name: use only letters, numbers, hyphens and underscores")
         template = data.get("template", "starter")
+        kernel = data.get("kernel") or None
+        specs = _kernel_specs() if kernel else {}
+        if kernel is not None and kernel not in specs and kernel not in KNOWN_KERNELS:
+            raise web.HTTPError(400, reason="Unknown kernel '{}'".format(kernel))
 
         sourcedir = os.path.abspath(
             self.coursedir.format_path(self.coursedir.source_directory, '.', assignment_id))
@@ -299,7 +343,7 @@ class AddNotebookHandler(BaseApiHandler):
                 raise web.HTTPError(400, reason="No notebook template is configured")
             nb = nbformat.read(custom, as_version=4)
         elif template in TEMPLATES:
-            nb = TEMPLATES[template]()
+            nb = new_notebook_from_template(template, kernel, specs)
         else:
             raise web.HTTPError(400, reason="Unknown template '{}'".format(template))
         nbformat.write(nb, path)
@@ -707,6 +751,7 @@ default_handlers = [
     (r"/formgrader/api/preview_student_version", PreviewStudentVersionHandler),
     (r"/formgrader/api/update_notebook_metadata", UpdateNotebookMetadataHandler),
     (r"/formgrader/api/distribution", DistributionHandler),
+    (r"/formgrader/api/notebook_templates", NotebookTemplatesHandler),
     (r"/formgrader/api/moodle_setup", MoodleSetupHandler),
     (r"/formgrader/api/moodle/([^/]+)/release", MoodleReleaseHandler),
     (r"/formgrader/api/moodle/([^/]+)/import", MoodleImportHandler),

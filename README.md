@@ -115,8 +115,20 @@ are hidden.
 ### 2. Create an assignment
 
 In the formgrader, **+ Add new assignment…** (no spaces in the name; the pencil sets the due date, with a time-zone picker).
-Click the **+ notebook** button of the row to add a notebook: an *example* (one cell of each kind), an *empty* one, or a
-complete *exam* (five SageMath problems; also in Catalan).
+Click the **+ notebook** button of the row to add a notebook from a template, and choose its kernel (Python 3 or
+SageMath; SageMath is preselected when it is installed). The templates in Catalan:
+
+| Template | What it has |
+|---|---|
+| *Un exemple de cada tipus de pregunta* | one cell of each type, with solutions and hidden tests: read-only code, an autograded question (one cell), one with partial credit, an answer with two tests cells, a multiple choice question, a written answer, code graded by hand and a task (10 points) |
+| *Qüestionari tipus test* | ten multiple choice questions of 1 point, with the default penalty for wrong answers |
+| *Tot corregit a mà* | two written answers, code graded by hand and a task (10 points) |
+| *En blanc* | a title cell |
+| *Examen de SageMath* | a complete exam of five problems (SageMath only) |
+
+and in English an example, an exam (SageMath) and an empty notebook. The code of the templates works in Python and in
+SageMath, and none of it needs nbgrader in the students' kernel. A template of your own can be set with
+`c.FormgradeExtension.notebook_template`.
 
 Open the notebook (click the name of the assignment, then the notebook).
 
@@ -213,6 +225,10 @@ off with `c.SplitCells.choice_question_cell = False`. The correct answer and the
 students. In the popup you set the options (2 to 10, one per line), the correct one, the points and
 **what a wrong answer costs**, as a fraction of the points: by default `1/(n-1)` for `n` options, so that guessing is worth
 nothing on average (0 for no penalty). No answer, or an answer that is not an option, gets 0.
+
+The first line of the cell and the message of its check are in English, Catalan or Spanish: a new question is written in
+the language of the questions already in the notebook (so in Catalan in the Catalan templates), and a question keeps its
+language when it is edited.
 
 ![A multiple choice question, as the instructor writes it and as the student sees it](nbgrader/docs/source/user_guide/images/fork_multiple_choice.png "A multiple choice question, as the instructor writes it (left) and as the student sees it (right)")
 
@@ -323,7 +339,7 @@ the gradebook, the command line tools, the metadata (schema version 3) and the e
 | Problems found at `generate_assignment` | Checked **while editing**, listed in the toolbar, all the errors in one dialog on save. |
 | Outdated metadata: run `nbgrader update` | **Update now** button (the metadata is updated in memory; save to keep it). |
 | No way to see the student notebook before generating | **Student view** (toolbar and command), with maths rendered by a bundled MathJax. |
-| An empty folder for a new assignment | **+ notebook** button with templates (example, empty, exams in English and Catalan). |
+| An empty folder for a new assignment | **+ notebook** button with templates (in Catalan: one of each type of question, a multiple choice quiz, all graded by hand, blank, an exam; in English: example, exam, empty) and a choice of kernel (Python 3 or SageMath). |
 | Mark solution regions by typing the markers | Commands **Mark Solution Region / Mark Hidden Tests**, and **Add … Question** commands. |
 
 ### Grading
@@ -368,12 +384,12 @@ the gradebook, the command line tools, the metadata (schema version 3) and the e
   *Mark Solution Region* on a plain code cell makes an autograded question.
 - New formgrader HTTP endpoints: `POST /formgrader/api/assignment/<id>` (creates only), `…/assignment/<id>/notebook`,
   `…/preview_student_version`, `…/update_notebook_metadata`, `…/moodle_setup`, `…/moodle/<id>/…` and
-  `/formgrader/api/distribution`. The assignment and
+  `/formgrader/api/distribution`, `/formgrader/api/notebook_templates`. The assignment and
   submission models have new fields (`stage`, `next_step`, `late_submission_penalty`, `final_score`, …).
 - New Python modules: `nbgrader.grading`, `nbgrader.latepenalty`, `nbgrader.preview`, `nbgrader.starter`,
   `nbgrader.metadata_update`, `nbgrader.moodle`, `nbgrader.distribution`, and the preprocessor `SplitCells`.
 
-The reasons for each change, what was tested and what was not, are in `ITEM_1.md` to `ITEM_35.md`; `PLAN.md` is the plan
+The reasons for each change, what was tested and what was not, are in `ITEM_1.md` to `ITEM_36.md`; `PLAN.md` is the plan
 they come from.
 
 ---
@@ -402,7 +418,7 @@ All options have defaults that keep the original behaviour unless noted. Put the
 ## Status and limits
 
 - The Python side has tests (`nbgrader/tests`), including end-to-end runs of `generate_assignment` → `autograde` →
-  export, with invented Moodle files and, by hand, a real SageMath kernel for the exam templates.
+  export, with invented Moodle files and, by hand, a real SageMath kernel for the exam templates and the Catalan templates.
 - The JupyterLab interface (badges, popup, Student view, multiple choice, the Moodle buttons, the course setup and the formgrader guide) was
   exercised by hand in JupyterLab 4.2 with a headless browser. **Not checked:** Notebook 7, dark themes, and the Playwright
   (galata) UI tests, which were rewritten for the new interface but **have not been run**.
@@ -428,7 +444,8 @@ npx playwright test create_assignment_             # the pure (no browser) specs
 If another nbgrader is installed in the same environment, tools that nbgrader starts (such as `alembic`) can import
 that one instead of the clone: run the tests with `PYTHONPATH=$PWD`.
 
-The notebooks of the exam templates are `nbgrader/starter_notebooks/`. The documentation sources are in
+The notebooks of the templates are in `nbgrader/starter_notebooks/`; the Catalan ones (`ca_*.ipynb`) are written by
+`python tools/make_catalan_templates.py` (edit the script, not the notebooks: a test checks that they agree). The documentation sources are in
 `nbgrader/docs/source` (`pip install -e ".[docs]"`); the user guide page for Moodle is `user_guide/moodle.rst`.
 Contributing to the original: [its guidelines](https://nbgrader.readthedocs.io/en/latest/contributor_guide/overview.html).
 
