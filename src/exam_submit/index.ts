@@ -21,6 +21,9 @@ export const METADATA_KEY = 'nbgrader_submit';
 
 const UNLOCK_CLASS = 'nbgrader-ExamSubmit-unlock';
 
+/** How the hash functions are called. */
+const NAMES: { [algorithm: string]: string } = { md5: 'MD5', sha1: 'SHA-1', sha256: 'SHA-256' };
+
 interface IStatus {
   name: string;
   algorithm: string;
@@ -29,6 +32,11 @@ interface IStatus {
   modified: string;
   hash?: string;
   grouped?: string;
+  /** How many characters of the hash the student copies (0: all of it). */
+  digits?: number;
+  /** The code to copy (the first `digits` characters of the hash), and as it is shown. */
+  code?: string;
+  code_shown?: string;
 }
 
 /** The texts, in the language set by the instructor (ExamSubmit.language). */
@@ -44,6 +52,7 @@ const TEXTS: { [language: string]: { [key: string]: string } } = {
     doneTitle: 'Exam submitted',
     copy: 'Copy this code on your paper:',
     which: '{algorithm} of the file {name}, saved at {time}.',
+    first: 'the first {n} characters of the {algorithm}',
     upload: 'When you are told to, upload this file, as it is: {name}. Do not open it with another program before.',
     close: 'Done',
     unlock: 'Unlock',
@@ -66,6 +75,7 @@ const TEXTS: { [language: string]: { [key: string]: string } } = {
     doneTitle: 'Examen entregat',
     copy: 'Copieu aquest codi al full:',
     which: '{algorithm} del fitxer {name}, desat a les {time}.',
+    first: 'els primers {n} caràcters del {algorithm}',
     upload:
       'Quan us ho indiquin, pugeu aquest fitxer tal com està: {name}. No l\'obriu abans amb cap altre programa.',
     close: "D'acord",
@@ -89,6 +99,7 @@ const TEXTS: { [language: string]: { [key: string]: string } } = {
     doneTitle: 'Examen entregado',
     copy: 'Copie este código en la hoja:',
     which: '{algorithm} del fichero {name}, guardado a las {time}.',
+    first: 'los primeros {n} caracteres del {algorithm}',
     upload: 'Cuando se lo indiquen, suba este fichero tal como está: {name}. No lo abra antes con ningún otro programa.',
     close: 'De acuerdo',
     unlock: 'Desbloquear',
@@ -138,8 +149,8 @@ function hashNode(status: IStatus, texts: { [key: string]: string }, extra?: str
   copy.textContent = texts.copy;
   const hash = document.createElement('div');
   hash.className = 'nbgrader-ExamSubmit-hash';
-  // in lines of four groups of four characters: easier to copy, and to check
-  const groups = (status.grouped ?? status.hash ?? '').split(' ');
+  // in lines of four groups of four characters: easier to copy, and to check (a short code as it is)
+  const groups = (status.code_shown ?? status.grouped ?? status.hash ?? '').split(' ');
   for (let i = 0; i < groups.length; i += 4) {
     const line = document.createElement('div');
     line.textContent = groups.slice(i, i + 4).join(' ');
@@ -148,7 +159,11 @@ function hashNode(status: IStatus, texts: { [key: string]: string }, extra?: str
   const which = document.createElement('p');
   which.className = 'nbgrader-ExamSubmit-which';
   const time = (status.modified || '').split(' ')[1] ?? status.modified;
-  which.textContent = fill(texts.which, { algorithm: status.algorithm.toUpperCase(), name: status.name, time });
+  const name = NAMES[status.algorithm] ?? status.algorithm.toUpperCase();
+  const algorithm = status.digits ? fill(texts.first, { n: String(status.digits), algorithm: name }) : name;
+  // (the sentence starts with it)
+  const kind = algorithm.charAt(0).toUpperCase() + algorithm.slice(1);
+  which.textContent = fill(texts.which, { algorithm: kind, name: status.name, time });
   const upload = document.createElement('p');
   upload.textContent = fill(texts.upload, { name: status.name });
   node.append(copy, hash, which, upload);

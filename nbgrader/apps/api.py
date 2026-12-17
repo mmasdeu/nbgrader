@@ -509,6 +509,8 @@ class NbGraderAPI(LoggingConfigurable):
             self.distribution)
         # an exam handed in on paper: its notebooks get the Submit button (see nbgrader.exam_submit)
         assignment["exam_submit"] = exam_submit.is_exam(self.config, assignment_id)
+        assignment["exam_algorithm"] = exam_submit.exam_algorithm(self.config, assignment_id)
+        assignment["exam_digits"] = exam_submit.exam_digits(self.config, assignment_id)
 
         return assignment
 

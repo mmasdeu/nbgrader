@@ -28,7 +28,7 @@ class TestExamSubmit(BaseTestApp):
 
         exam = nbformat.read(join(course_dir, "release", "exam1", "p1.ipynb"), 4)
         homework = nbformat.read(join(course_dir, "release", "ps1", "p1.ipynb"), 4)
-        assert exam.metadata[exam_submit.METADATA_KEY] == {"algorithm": "md5", "language": "ca"}
+        assert exam.metadata[exam_submit.METADATA_KEY] == {"algorithm": "md5", "language": "ca", "digits": 5}
         assert exam_submit.METADATA_KEY not in homework.metadata
         assert len(exam.cells) == len(homework.cells) + 2
         assert "Entrega de l'examen" in exam.cells[-2].source
@@ -65,4 +65,5 @@ class TestExamSubmit(BaseTestApp):
         config.ExamSubmit.assignments = ["exam1"]
         api = NbGraderAPI(CourseDirectory(config=config), config=config)
         assert api.get_assignment("exam1")["exam_submit"] is True
+        assert api.get_assignment("exam1")["exam_algorithm"] == "md5" and api.get_assignment("exam1")["exam_digits"] == 5
         assert api.get_assignment("ps1")["exam_submit"] is False

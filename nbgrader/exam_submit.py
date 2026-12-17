@@ -31,6 +31,20 @@ ALGORITHMS = ("md5", "sha1", "sha256")
 
 LANGUAGES = ("en", "ca", "es")
 
+#: How the hash functions are called.
+NAMES = {"md5": "MD5", "sha1": "SHA-1", "sha256": "SHA-256"}
+
+#: The length of each hash, in hexadecimal characters.
+HASH_LENGTH = {"md5": 32, "sha1": 40, "sha256": 64}
+
+#: How many characters of the hash the students copy, by default: the first 5. Fewer characters are easier to copy, but
+#: easier to forge: someone who can compute hashes finds a different file with the same first 5 characters in seconds,
+#: so a short code shows that nobody changed the file by mistake, not that nobody changed it on purpose.
+DEFAULT_DIGITS = 5
+
+#: The shortest code that can be chosen.
+MIN_DIGITS = 4
+
 #: The write permissions that locking removes.
 _WRITE = stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH
 
@@ -71,7 +85,30 @@ def unlock(path: str) -> None:
     os.chmod(path, os.stat(path).st_mode | stat.S_IWUSR)
 
 
-def settings(path: str) -> Optional[Dict[str, str]]:
+def clean_digits(digits: Any, algorithm: str) -> int:
+    """The number of characters of the code: between MIN_DIGITS and the length of the hash; 0 (or anything that is not
+    a number) means the whole hash."""
+    try:
+        digits = int(digits)
+    except (TypeError, ValueError):
+        return 0
+    length = HASH_LENGTH[algorithm]
+    if digits <= 0 or digits >= length:
+        return 0
+    return max(digits, MIN_DIGITS)
+
+
+def code(digest: str, digits: int = 0) -> str:
+    """The code that the students copy: the first ``digits`` characters of the hash (all of it for 0)."""
+    return digest[:digits] if digits else digest
+
+
+def show(code_: str) -> str:
+    """A code as shown: in groups of four characters if it is long (``d41d 8cd9 ...``), as it is if it is short."""
+    return grouped(code_) if len(code_) > 8 else code_
+
+
+def settings(path: str) -> Optional[Dict[str, Any]]:
     """The settings of the Submit button of a notebook file (its metadata ``nbgrader_submit``), or None if the
     notebook has none (or is not a notebook)."""
     try:
@@ -83,34 +120,40 @@ def settings(path: str) -> Optional[Dict[str, str]]:
     if not isinstance(meta, dict):
         return None
     algorithm = meta.get("algorithm", "md5")
+    algorithm = algorithm if algorithm in ALGORITHMS else "md5"
     language = meta.get("language", "en")
-    return {"algorithm": algorithm if algorithm in ALGORITHMS else "md5",
-            "language": language if language in LANGUAGES else "en"}
+    # notebooks generated before the number of characters could be chosen show the whole hash
+    return {"algorithm": algorithm,
+            "language": language if language in LANGUAGES else "en",
+            "digits": clean_digits(meta.get("digits", 0), algorithm)}
 
 
-def status(path: str, algorithm: str = "md5") -> Dict[str, Any]:
-    """What the student is shown: whether the file is locked and, if so, its hash."""
+def status(path: str, algorithm: str = "md5", digits: int = 0) -> Dict[str, Any]:
+    """What the student is shown: whether the file is locked and, if so, its hash and the code to copy (its first
+    ``digits`` characters, or all of it)."""
     locked = is_locked(path)
     modified = datetime.datetime.fromtimestamp(os.stat(path).st_mtime)
     result: Dict[str, Any] = {
         "name": os.path.basename(path),
         "algorithm": algorithm,
+        "digits": digits,
         "locked": locked,
         "modified": modified.strftime("%Y-%m-%d %H:%M:%S"),
     }
     if locked:
         digest = file_hash(path, algorithm)
-        result.update({"hash": digest, "grouped": grouped(digest)})
+        result.update({"hash": digest, "grouped": grouped(digest), "code": code(digest, digits),
+                       "code_shown": show(code(digest, digits))})
     return result
 
 
-def submit(path: str, algorithm: str = "md5") -> Dict[str, Any]:
+def submit(path: str, algorithm: str = "md5", digits: int = 0) -> Dict[str, Any]:
     """Lock the file, then hash it: nothing can change it between the two."""
     lock(path)
-    return status(path, algorithm)
+    return status(path, algorithm, digits)
 
 
-def submission_hashes(coursedir, assignment_id: str, algorithm: str = "md5") -> List[Dict[str, str]]:
+def submission_hashes(coursedir, assignment_id: str, algorithm: str = "md5", digits: int = 0) -> List[Dict[str, str]]:
     """The hash of every submitted notebook of an assignment (``submitted/<student>/<assignment>/*.ipynb``: copies of
     the uploaded files, byte for byte), sorted by student and notebook."""
     rows = []
@@ -121,7 +164,8 @@ def submission_hashes(coursedir, assignment_id: str, algorithm: str = "md5") -> 
         for notebook in sorted(glob.glob(os.path.join(folder, "*.ipynb"))):
             digest = file_hash(notebook, algorithm)
             rows.append({"student": student, "notebook": os.path.splitext(os.path.basename(notebook))[0],
-                         "algorithm": algorithm, "hash": digest, "grouped": grouped(digest)})
+                         "algorithm": algorithm, "hash": digest, "grouped": grouped(digest),
+                         "code": code(digest, digits)})
     return rows
 
 
@@ -142,6 +186,7 @@ _TEXTS = {
                  "notebook cannot be saved, that is expected: it is locked.",
         "unlocked": "The notebook is unlocked: the code you copied is no longer valid.",
         "unlock": "unlock",
+        "first": "{algorithm}, first {n} characters",
         "ask": "Lock the notebook and get its code? You will not be able to change it afterwards. Type yes and press Enter: ",
         "yes": ["yes", "y"],
         "not_now": "Not locked: the notebook can still be changed.",
@@ -160,6 +205,7 @@ _TEXTS = {
                  "que no pot desar el quadern, és normal: està bloquejat.",
         "unlocked": "El quadern està desbloquejat: el codi que heu copiat ja no és vàlid.",
         "unlock": "desbloqueja",
+        "first": "{algorithm}, primers {n} caràcters",
         "ask": "Voleu bloquejar el quadern i obtenir-ne el codi? Després ja no el podreu modificar. Escriviu si i premeu Retorn: ",
         "yes": ["si", "sí", "s"],
         "not_now": "No s'ha bloquejat: encara podeu modificar el quadern.",
@@ -178,6 +224,7 @@ _TEXTS = {
                  "que no puede guardar el cuaderno, es normal: está bloqueado.",
         "unlocked": "El cuaderno está desbloqueado: el código que ha copiado ya no es válido.",
         "unlock": "desbloquear",
+        "first": "{algorithm}, primeros {n} caracteres",
         "ask": "¿Bloquear el cuaderno y obtener su código? Después ya no podrá modificarlo. Escriba si y pulse Intro: ",
         "yes": ["si", "sí", "s"],
         "not_now": "No se ha bloqueado: todavía puede modificar el cuaderno.",
@@ -198,22 +245,33 @@ def {unlock}():
 if input({ask!r}).strip().lower() in {yes!r}:
     _os.chmod(_path, _os.stat(_path).st_mode & ~(_stat.S_IWUSR | _stat.S_IWGRP | _stat.S_IWOTH))
     with open(_path, "rb") as _file:
-        _code = _hashlib.new({algorithm!r}, _file.read()).hexdigest()
+        _code = _hashlib.new({algorithm!r}, _file.read()).hexdigest(){cut}
     print({done!r}.format(name=_os.path.basename(_path), algorithm={algorithm_name!r}))
     print()
-    print("    " + " ".join(_code[_i:_i + 4] for _i in range(0, len(_code), 4)))
+    print("    " + (" ".join(_code[_i:_i + 4] for _i in range(0, len(_code), 4)) if len(_code) > 8 else _code))
     print()
     print({saved!r}.format(time=_time.strftime("%H:%M:%S", _time.localtime(_os.stat(_path).st_mtime))))
 else:
     print({not_now!r})'''
 
 
-def vanilla_cells(language: str = "en", algorithm: str = "md5") -> List[Dict[str, Any]]:
+def describe_code(algorithm: str, digits: int, language: str = "en") -> str:
+    """What the code is, for the students: ``MD5`` or ``MD5, first 5 characters``."""
+    if not digits:
+        return NAMES[algorithm]
+    return _TEXTS.get(language, _TEXTS["en"])["first"].format(algorithm=NAMES[algorithm], n=digits)
+
+
+def vanilla_cells(language: str = "en", algorithm: str = "md5", digits: int = 0) -> List[Dict[str, Any]]:
     """The cells added at the end of the students' notebooks: what to do, and a code cell that locks the notebook and
-    prints its hash without nbgrader. Both are ordinary cells (not graded), that cannot be edited or deleted."""
+    prints its code (the first ``digits`` characters of the hash, or all of it) without nbgrader. Both are ordinary
+    cells (not graded), that cannot be edited or deleted."""
     from nbformat.v4 import new_code_cell, new_markdown_cell
     texts = _TEXTS.get(language, _TEXTS["en"])
-    code = _CODE.format(not_found=texts["not_found"], algorithm=algorithm, algorithm_name=algorithm.upper(),
+    digits = clean_digits(digits, algorithm)
+    code = _CODE.format(not_found=texts["not_found"], algorithm=algorithm,
+                        algorithm_name=describe_code(algorithm, digits, language),
+                        cut="[:{}]".format(digits) if digits else "",
                         unlock=texts["unlock"], unlocked=texts["unlocked"], done=texts["done"], saved=texts["saved"],
                         ask=texts["ask"], yes=tuple(texts["yes"]), not_now=texts["not_now"])
     meta = {"editable": False, "deletable": False, METADATA_KEY: {"cell": True}}
@@ -242,7 +300,23 @@ def is_exam(config, assignment_id: str) -> bool:
     return bool(section.get("all_assignments", False)) or assignment_id in exam_assignments(config)
 
 
-def exam_algorithm(config) -> str:
-    """The hash function of the exams of a course (``ExamSubmit.algorithm``, md5 by default)."""
-    value = _section(config, "ExamSubmit").get("algorithm", "md5")
+def exam_algorithm(config, assignment_id: Optional[str] = None) -> str:
+    """The hash function of an exam (``ExamSubmit.assignment_algorithms``), or of the exams of the course
+    (``ExamSubmit.algorithm``, md5 by default)."""
+    section = _section(config, "ExamSubmit")
+    by_assignment = section.get("assignment_algorithms", {})
+    if assignment_id is not None and isinstance(by_assignment, dict) and by_assignment.get(assignment_id) in ALGORITHMS:
+        return by_assignment[assignment_id]
+    value = section.get("algorithm", "md5")
     return value if value in ALGORITHMS else "md5"
+
+
+def exam_digits(config, assignment_id: Optional[str] = None) -> int:
+    """How many characters of the hash the students of an exam copy (``ExamSubmit.assignment_digits``), or those of
+    the course (``ExamSubmit.digits``, 5 by default); 0 is the whole hash."""
+    section = _section(config, "ExamSubmit")
+    by_assignment = section.get("assignment_digits", {})
+    value = section.get("digits", DEFAULT_DIGITS)
+    if assignment_id is not None and isinstance(by_assignment, dict) and assignment_id in by_assignment:
+        value = by_assignment[assignment_id]
+    return clean_digits(value, exam_algorithm(config, assignment_id))

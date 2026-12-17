@@ -365,6 +365,8 @@ var updateAutogradeAll = function () {
 
 // The hashes of the submitted notebooks, to compare with the codes that the students of an exam copied on paper
 // (the Submit button, see nbgrader/exam_submit.py). A code typed in the box finds its submission.
+var HASH_NAMES = {md5: "MD5", sha1: "SHA-1", sha256: "SHA-256"};
+
 var showHashes = function () {
     var clean = function (text) { return text.toLowerCase().replace(/[\s:-]/g, ""); };
     $.get(base_url + "/formgrader/api/assignment/" + encodeURIComponent(assignment_id) + "/hashes")
@@ -377,9 +379,12 @@ var showHashes = function () {
                 createModal("hashes-modal", "Codes of the submissions", body);
                 return;
             }
+            var length = response.digits || rows[0].hash.length;
             body.append($("<p/>").text(
-                "The " + response.algorithm.toUpperCase() + " of each submitted notebook. Type a code from a paper " +
-                "(spaces do not matter, the first characters are enough) to find its submission."));
+                "The code of each submitted notebook: " +
+                (response.digits ? "the first " + response.digits + " characters of its " : "its ") +
+                HASH_NAMES[response.algorithm] + " (in bold; the rest of the hash in grey). Type a code from a " +
+                "paper (case and spaces do not matter) to find its submission."));
             var input = $("<input/>").attr("type", "text").addClass("form-control hashes-search")
                 .attr("placeholder", "code copied on the paper");
             var result = $("<p/>").addClass("hashes-result");
@@ -389,7 +394,7 @@ var showHashes = function () {
                 .append($("<th/>").text("Student"))
                 .append($("<th/>").text("ID"))
                 .append($("<th/>").text("Notebook"))
-                .append($("<th/>").text(response.algorithm.toUpperCase()))));
+                .append($("<th/>").text("Code (" + HASH_NAMES[response.algorithm] + ")"))));
             var tbody = $("<tbody/>");
             rows.forEach(function (row) {
                 var name = [row.last_name, row.first_name].filter(Boolean).join(", ");
@@ -397,7 +402,9 @@ var showHashes = function () {
                     .append($("<td/>").text(name || "-"))
                     .append($("<td/>").text(row.student))
                     .append($("<td/>").text(row.notebook))
-                    .append($("<td/>").append($("<code/>").text(row.grouped))));
+                    .append($("<td/>").append($("<code/>")
+                        .append($("<b/>").text(row.code))
+                        .append($("<span/>").addClass("text-muted").text(row.hash.slice(row.code.length))))));
             });
             table.append(tbody);
             body.append(table);
@@ -417,7 +424,7 @@ var showHashes = function () {
                 if (found.length === 0) {
                     result.removeClass("text-success").addClass("text-danger")
                         .text("No submitted notebook has this code.");
-                } else if (found.length === 1 && code.length === found.attr("data-hash").length) {
+                } else if (found.length === 1 && code.length >= length) {
                     result.removeClass("text-danger").addClass("text-success")
                         .text("It matches: " + found.find("td").eq(0).text() + " (" + found.find("td").eq(1).text() +
                               "), " + found.find("td").eq(2).text() + ".");

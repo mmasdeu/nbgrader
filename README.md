@@ -343,17 +343,25 @@ For exams without network: when students are done they lock the notebook and cop
 paper they hand in. Once the network is back they upload the file to Moodle, and the code proves that it is the file
 they had at the end of the exam.
 
-**Set it up.** In the formgrader, the pencil of the assignment → tick **Exam** → *Generate*. (Or
-`c.ExamSubmit.assignments = ['exam1']` in `nbgrader_config.py`; `c.ExamSubmit.all_assignments = True` for every
-assignment.) The assignment shows an *exam* label. Options: `ExamSubmit.algorithm` (`md5`, the default and the
-shortest to copy, `sha1` or `sha256`) and `ExamSubmit.language` (`ca`, `es` or `en`; `moodle_init` sets the language of
-the course).
+**Set it up.** In the formgrader, the pencil of the assignment → tick **Exam**, choose the **code**: the hash function
+(MD5, the default, SHA-1 or SHA-256) and **how many of its first characters** the students copy (5 by default; the whole
+hash is 32, 40 or 64 characters) → *Save* → *Generate*. The assignment shows an *exam* label. In `nbgrader_config.py`
+these are `ExamSubmit.assignments`, `ExamSubmit.assignment_algorithms` and `ExamSubmit.assignment_digits` (the defaults
+for any exam: `ExamSubmit.algorithm` and `ExamSubmit.digits`, `0` for the whole hash; `ExamSubmit.all_assignments =
+True` makes every assignment an exam), and `ExamSubmit.language` (`ca`, `es` or `en`; `moodle_init` sets the language
+of the course).
+
+> **How many characters?** A short code is easy to copy, but also easy to forge: with 5 characters (about a million
+> possible codes), someone who can compute hashes can make a different notebook with the same code in seconds. So a
+> short code shows that the file was not changed **by mistake**, and that the uploaded file is the one of that student;
+> to make a deliberate change detectable, ask for more characters (with 16, forging takes far too long). The full hash
+> is kept: the check page shows it.
 
 **The students.**
 
 - With this nbgrader installed, the notebook has a **Submit** button (*Entrega* in Catalan) at the start of the
-  toolbar. It saves the notebook, makes the file read-only and shows the code, large and in groups of four characters,
-  with the name of the file to upload. From then on JupyterLab cannot save the notebook, the cells cannot be edited and
+  toolbar. It saves the notebook, makes the file read-only and shows the code, large (a long one in groups of four
+  characters), with the name of the file to upload. From then on JupyterLab cannot save the notebook, the cells cannot be edited and
   the multiple choice options cannot be clicked; the button says *Submitted ✓* and shows the code again (also after
   closing and opening the notebook). It can also **unlock** the notebook, after a warning that the code copied is no
   longer valid.
@@ -364,10 +372,10 @@ the course).
   save, and a function (`desbloqueja()`, `desbloquear()`, `unlock()`) unlocks it to save again.
 
 **Check the papers.** On the submissions page of the assignment, **Check the paper codes** lists the code of each
-submitted notebook (with the names of the students); type a code from a paper (case and spaces do not matter, the first
-characters are enough) and it says whose it is, or that no submission has it. *Download as CSV* gives the list. The
+submitted notebook (in bold, followed by the rest of the hash, with the names of the students); type a code from a paper
+(case and spaces do not matter) and it says whose it is, or that no submission has it. *Download as CSV* gives the list. The
 submissions imported from Moodle are byte-for-byte copies of the uploaded files, so their codes are those of the papers;
-`md5sum` on the files downloaded from Moodle gives the same codes.
+`md5sum` (or `sha1sum`, `sha256sum`) on the files downloaded from Moodle starts with the same codes.
 
 Locking is a read-only file: it protects against changes by mistake, not against a student who changes the file by other
 means (then the code on paper no longer matches, which is the point). If Jupyter runs as root, read-only files can still
@@ -445,7 +453,7 @@ the gradebook, the command line tools, the metadata (schema version 3) and the e
 - New Python modules: `nbgrader.grading`, `nbgrader.latepenalty`, `nbgrader.preview`, `nbgrader.starter`,
   `nbgrader.metadata_update`, `nbgrader.moodle`, `nbgrader.distribution`, `nbgrader.exam_submit`, and the preprocessors `ExamSubmit` and `SplitCells`.
 
-The reasons for each change, what was tested and what was not, are in `ITEM_1.md` to `ITEM_38.md`; `PLAN.md` is the plan
+The reasons for each change, what was tested and what was not, are in `ITEM_1.md` to `ITEM_39.md`; `PLAN.md` is the plan
 they come from.
 
 ---
@@ -462,7 +470,7 @@ All options have defaults that keep the original behaviour unless noted. Put the
 | `Validator.duplicated_warning` | the warning about pasted copies |
 | `LateSubmissionPlugin.penalty_method` and `penalty_percent`, `max_penalty_percent`, `grace_period`, `penalty_base` | see [Grading](#grading) and `nbgrader/docs/source/plugins/late-plugin.rst` |
 | `SplitCells.tests_delimiter`, `SplitCells.choice_question_cell` | `AUTOGRADER TESTS`; `True` (the question of a multiple choice question is a Markdown cell of its own for the students) |
-| `ExamSubmit.assignments`, `.all_assignments`, `.algorithm`, `.language`, `.add_cell` | exams handed in on paper (see [above](#exams-handed-in-on-paper)): `[]`, `False`, `md5`, `en`, `True` |
+| `ExamSubmit.assignments`, `.assignment_algorithms`, `.assignment_digits`, `.all_assignments`, `.algorithm`, `.digits`, `.language`, `.add_cell` | exams handed in on paper (see [above](#exams-handed-in-on-paper)): `[]`, `{}`, `{}`, `False`, `md5`, `5`, `en`, `True` |
 | `FormgradeExtension.notebook_template` | a notebook file for the "+ notebook" button (template `custom`) |
 | `FormgradeExtension.distribution` | `exchange`, `moodle` or `manual`: how the files reach the students (the guide of the formgrader sets it). Empty (default): detected |
 | `FormgradeExtension.moodle` | `False` by default; `True` shows the Moodle buttons (`moodle_init` sets it). A `distribution` other than `moodle` wins |

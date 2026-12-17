@@ -204,19 +204,41 @@ class AssignmentHandler(BaseApiHandler):
         if not os.path.isdir(sourcedir):
             os.makedirs(sourcedir)
         if isinstance(data.get("exam_submit"), bool):
-            self._set_exam(assignment_id, data["exam_submit"])
+            self._set_exam(assignment_id, data["exam_submit"], data.get("exam_algorithm"), data.get("exam_digits"))
         self.write(json.dumps(self.api.get_assignment(assignment_id)))
 
-    def _set_exam(self, assignment_id, exam):
-        """Add the assignment to ``ExamSubmit.assignments`` (its notebooks get the Submit button), or remove it, in
-        the block of options that the formgrader writes in nbgrader_config.py."""
+    def _set_exam(self, assignment_id, exam, algorithm=None, digits=None):
+        """Add the assignment to ``ExamSubmit.assignments`` (its notebooks get the Submit button), with its hash
+        function and the number of characters that the students copy (``ExamSubmit.assignment_algorithms`` and
+        ``assignment_digits``), or remove it, in the block of options that the formgrader writes in
+        nbgrader_config.py."""
+        if exam:
+            algorithm = algorithm or "md5"
+            if algorithm not in exam_submit.ALGORITHMS:
+                raise web.HTTPError(400, reason="Unknown hash function '{}'".format(algorithm))
+            if digits is None:
+                digits = exam_submit.DEFAULT_DIGITS
+            if isinstance(digits, bool) or not isinstance(digits, int) or digits < 0:
+                raise web.HTTPError(400, reason="The number of characters must be a whole number")
+            digits = exam_submit.clean_digits(digits, algorithm)
         config = self.settings['nbgrader_formgrader'].distribution_config()
+        section = config["ExamSubmit"] if "ExamSubmit" in config else {}
         names = exam_submit.exam_assignments(config)
-        if exam == (assignment_id in names):
-            return
-        names = names + [assignment_id] if exam else [name for name in names if name != assignment_id]
-        write_options(os.path.join(self.coursedir.root, "nbgrader_config.py"),
-                      {"ExamSubmit.assignments": sorted(names) if names else None})
+        algorithms = dict(section.get("assignment_algorithms", {}) or {})
+        lengths = dict(section.get("assignment_digits", {}) or {})
+        if exam:
+            names = sorted(set(names) | {assignment_id})
+            algorithms[assignment_id] = algorithm
+            lengths[assignment_id] = digits
+        else:
+            names = [name for name in names if name != assignment_id]
+            algorithms.pop(assignment_id, None)
+            lengths.pop(assignment_id, None)
+        write_options(os.path.join(self.coursedir.root, "nbgrader_config.py"), {
+            "ExamSubmit.assignments": names or None,
+            "ExamSubmit.assignment_algorithms": algorithms or None,
+            "ExamSubmit.assignment_digits": lengths or None,
+        })
 
     @web.authenticated
     @check_xsrf
@@ -345,10 +367,11 @@ class SubmissionHashesHandler(BaseApiHandler):
         """The hashes of the submitted notebooks of an assignment, to compare with what the students copied on
         paper (see :mod:`nbgrader.exam_submit`), with the names of the students. ``?format=csv`` gives a CSV file."""
         config = self.settings['nbgrader_formgrader'].distribution_config()
-        algorithm = self.get_argument("algorithm", exam_submit.exam_algorithm(config))
+        algorithm = self.get_argument("algorithm", exam_submit.exam_algorithm(config, assignment_id))
         if algorithm not in exam_submit.ALGORITHMS:
             raise web.HTTPError(400, reason="Unknown hash function '{}'".format(algorithm))
-        rows = exam_submit.submission_hashes(self.coursedir, assignment_id, algorithm)
+        digits = exam_submit.clean_digits(exam_submit.exam_digits(config, assignment_id), algorithm)
+        rows = exam_submit.submission_hashes(self.coursedir, assignment_id, algorithm, digits)
         names = {}
         try:
             for student in self.gradebook.students:
@@ -364,15 +387,15 @@ class SubmissionHashesHandler(BaseApiHandler):
             import io
             out = io.StringIO()
             writer = csv.writer(out)
-            writer.writerow(["student", "last_name", "first_name", "notebook", "algorithm", "hash"])
+            writer.writerow(["student", "last_name", "first_name", "notebook", "algorithm", "code", "hash"])
             for row in rows:
                 writer.writerow([row["student"], row["last_name"], row["first_name"], row["notebook"],
-                                 row["algorithm"], row["hash"]])
+                                 row["algorithm"], row["code"], row["hash"]])
             self.set_header("Content-Type", "text/csv; charset=utf-8")
             self.set_header("Content-Disposition", 'attachment; filename="{}_hashes.csv"'.format(assignment_id))
             self.write(out.getvalue())
             return
-        self.write(json.dumps({"algorithm": algorithm, "hashes": rows}))
+        self.write(json.dumps({"algorithm": algorithm, "digits": digits, "hashes": rows}))
 
 
 class AddNotebookHandler(BaseApiHandler):

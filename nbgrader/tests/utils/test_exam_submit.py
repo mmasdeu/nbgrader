@@ -29,7 +29,7 @@ def test_hash_lock_and_unlock(tmp_path):
     assert exam_submit.file_hash(path, "sha256") == hashlib.sha256(data).hexdigest()
     with pytest.raises(ValueError):
         exam_submit.file_hash(path, "crc32")
-    assert exam_submit.settings(path) == {"algorithm": "sha256", "language": "ca"}
+    assert exam_submit.settings(path) == {"algorithm": "sha256", "language": "ca", "digits": 0}
 
     assert not exam_submit.is_locked(path)
     status = exam_submit.status(path, "md5")
@@ -57,7 +57,7 @@ def test_settings_of_other_files(tmp_path):
     assert exam_submit.settings(str(tmp_path / "x.txt")) is None
     # unknown values fall back to the defaults
     path = _notebook(tmp_path / "odd.ipynb", {"algorithm": "crc", "language": "fr"})
-    assert exam_submit.settings(path) == {"algorithm": "md5", "language": "en"}
+    assert exam_submit.settings(path) == {"algorithm": "md5", "language": "en", "digits": 0}
 
 
 def test_grouped_and_normalize():
@@ -106,7 +106,7 @@ class TestPreprocessor:
         nb = self._run("ps1", assignments=["exam1"])
         assert exam_submit.METADATA_KEY not in nb.metadata and len(nb.cells) == 1
         nb = self._run("exam1", assignments=["exam1"], language="ca", algorithm="sha1")
-        assert nb.metadata[exam_submit.METADATA_KEY] == {"algorithm": "sha1", "language": "ca"}
+        assert nb.metadata[exam_submit.METADATA_KEY] == {"algorithm": "sha1", "language": "ca", "digits": 5}
         assert len(nb.cells) == 3
         text, code = nb.cells[1:]
         assert "Entrega de l'examen" in text.source and code.cell_type == "code"
@@ -142,7 +142,7 @@ def test_the_cell_for_students_without_nbgrader(tmp_path, monkeypatch, language)
         exec(compile(code, "cell", "exec"), namespace)
     digest = hashlib.sha1(open(path, "rb").read()).hexdigest()
     assert exam_submit.grouped(digest) in out.getvalue()
-    assert "SHA1" in out.getvalue() and "exam.ipynb" in out.getvalue()
+    assert "SHA-1" in out.getvalue() and "exam.ipynb" in out.getvalue()
     assert exam_submit.is_locked(path)
     unlock = {"en": "unlock", "ca": "desbloqueja", "es": "desbloquear"}[language]
     with contextlib.redirect_stdout(io.StringIO()):
@@ -152,3 +152,53 @@ def test_the_cell_for_students_without_nbgrader(tmp_path, monkeypatch, language)
     monkeypatch.setenv("JPY_SESSION_NAME", str(tmp_path / "missing.ipynb"))
     with pytest.raises(RuntimeError):
         exec(compile(code, "cell", "exec"), {})
+
+
+def test_the_code_is_the_start_of_the_hash(tmp_path):
+    path = _notebook(tmp_path / "exam.ipynb", {"algorithm": "md5", "language": "en", "digits": 5})
+    assert exam_submit.settings(path)["digits"] == 5
+    digest = hashlib.md5(open(path, "rb").read()).hexdigest()
+    status = exam_submit.submit(path, "md5", 5)
+    assert status["code"] == digest[:5] == status["code_shown"] and status["hash"] == digest
+    # a long code is shown in groups of four
+    assert exam_submit.status(path, "md5", 12)["code_shown"] == exam_submit.grouped(digest[:12])
+    assert exam_submit.status(path, "md5", 0)["code"] == digest
+
+
+def test_clean_digits():
+    assert exam_submit.clean_digits(5, "md5") == 5
+    assert exam_submit.clean_digits(2, "md5") == exam_submit.MIN_DIGITS
+    assert exam_submit.clean_digits(32, "md5") == 0 and exam_submit.clean_digits(40, "sha1") == 0
+    assert exam_submit.clean_digits(33, "sha1") == 33
+    assert exam_submit.clean_digits(0, "md5") == 0 and exam_submit.clean_digits("x", "md5") == 0
+    assert exam_submit.clean_digits(None, "md5") == 0
+
+
+def test_settings_of_each_exam():
+    config = Config()
+    assert exam_submit.exam_algorithm(config, "e1") == "md5" and exam_submit.exam_digits(config, "e1") == 5
+    config.ExamSubmit.algorithm = "sha1"
+    config.ExamSubmit.digits = 0
+    config.ExamSubmit.assignment_algorithms = {"e1": "sha256"}
+    config.ExamSubmit.assignment_digits = {"e1": 8}
+    assert exam_submit.exam_algorithm(config, "e1") == "sha256" and exam_submit.exam_digits(config, "e1") == 8
+    assert exam_submit.exam_algorithm(config, "e2") == "sha1" and exam_submit.exam_digits(config, "e2") == 0
+    nb = new_notebook(cells=[])
+    ExamSubmit(config=config, all_assignments=True).preprocess(nb, {"nbgrader": {"assignment": "e1"}})
+    assert nb.metadata[exam_submit.METADATA_KEY] == {"algorithm": "sha256", "language": "en", "digits": 8}
+    assert "hexdigest()[:8]" in nb.cells[-1].source
+    nb = new_notebook(cells=[])
+    ExamSubmit(config=config, all_assignments=True).preprocess(nb, {"nbgrader": {"assignment": "e2"}})
+    assert nb.metadata[exam_submit.METADATA_KEY]["digits"] == 0 and "hexdigest()\n" in nb.cells[-1].source
+
+
+def test_the_cell_prints_the_code(tmp_path, monkeypatch):
+    path = _notebook(tmp_path / "exam.ipynb", {"algorithm": "md5", "language": "ca", "digits": 5})
+    monkeypatch.setenv("JPY_SESSION_NAME", path)
+    code = exam_submit.vanilla_cells("ca", "md5", 5)[1]["source"]
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        exec(compile(code, "cell", "exec"), {"input": lambda prompt: "si"})
+    digest = hashlib.md5(open(path, "rb").read()).hexdigest()
+    assert "    " + digest[:5] + "\n" in out.getvalue() and digest[5:9] not in out.getvalue()
+    assert "MD5, primers 5 caràcters" in out.getvalue()

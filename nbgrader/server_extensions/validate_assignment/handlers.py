@@ -154,17 +154,17 @@ class ExamSubmitHandler(JupyterHandler):
         settings = exam_submit.settings(os_path)
         if settings is None:
             raise web.HTTPError(400, reason="This notebook is not an exam to submit")
-        algorithm = settings["algorithm"]
+        algorithm, digits = settings["algorithm"], settings["digits"]
         try:
             if action == "submit":
-                result = exam_submit.submit(os_path, algorithm)
+                result = exam_submit.submit(os_path, algorithm, digits)
                 self.log.info("Exam submitted: %s (%s %s)", path, algorithm, result["hash"])
             elif action == "unlock":
                 exam_submit.unlock(os_path)
                 self.log.info("Exam unlocked: %s", path)
-                result = exam_submit.status(os_path, algorithm)
+                result = exam_submit.status(os_path, algorithm, digits)
             else:
-                result = exam_submit.status(os_path, algorithm)
+                result = exam_submit.status(os_path, algorithm, digits)
         except OSError as e:
             raise web.HTTPError(500, reason="The notebook could not be locked or read: {}".format(e))
         result.update(settings)

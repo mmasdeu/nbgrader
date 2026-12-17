@@ -123,6 +123,21 @@ var AssignmentUI = Backbone.View.extend({
                 "Generate the assignment again after changing this. Students without nbgrader get a cell that " +
                 "does the same. Check the codes in the list of submissions."))));
 
+        var examOptions = $("<tr/>").addClass("modal-exam-options");
+        tablebody.append(examOptions);
+        examOptions.append($("<td/>").addClass("align-middle").text("Code"));
+        var hashSelect = $("<select/>").addClass("modal-exam-algorithm form-control input-sm")
+            .css({display: "inline-block", width: "auto"})
+            .append($("<option/>").val("md5").text("MD5"))
+            .append($("<option/>").val("sha1").text("SHA-1"))
+            .append($("<option/>").val("sha256").text("SHA-256"));
+        var digitsInput = $("<input/>").attr({type: "number", min: 4, max: 32, step: 1})
+            .addClass("modal-exam-digits form-control input-sm").css({display: "inline-block", width: "6em"});
+        var digitsNote = $("<small/>").addClass("text-muted modal-exam-note");
+        examOptions.append($("<td/>")
+            .append("the first ").append(digitsInput).append(" characters of the ").append(hashSelect)
+            .append($("<br/>")).append(digitsNote));
+
         var footer = $("<div/>");
         footer.append($("<button/>")
             .addClass("btn btn-primary save")
@@ -148,6 +163,35 @@ var AssignmentUI = Backbone.View.extend({
         // the date is shown in the time zone of the server (see NbGraderAPI.get_assignment)
         this.$modal_exam = this.$modal.find("input.modal-exam");
         this.$modal_exam.prop("checked", !!this.model.get("exam_submit"));
+        // the hash and the number of characters the students copy (0 from the server: the whole hash)
+        this.$modal_exam_algorithm = this.$modal.find("select.modal-exam-algorithm");
+        this.$modal_exam_digits = this.$modal.find("input.modal-exam-digits");
+        var lengths = {md5: 32, sha1: 40, sha256: 64};
+        var algorithm = this.model.get("exam_algorithm") || "md5";
+        var digits = this.model.get("exam_submit") ? this.model.get("exam_digits") : 5;
+        this.$modal_exam_algorithm.val(algorithm);
+        this.$modal_exam_digits.val(digits ? digits : lengths[algorithm]);
+        var self = this;
+        var syncExam = function () {
+            var on = self.$modal_exam.prop("checked");
+            var length = lengths[self.$modal_exam_algorithm.val()];
+            self.$modal.find("tr.modal-exam-options").toggle(on);
+            self.$modal_exam_digits.attr("max", length);
+            var n = parseInt(self.$modal_exam_digits.val(), 10);
+            if (n > length) {
+                self.$modal_exam_digits.val(length);
+                n = length;
+            }
+            self.$modal.find(".modal-exam-note").text(n >= length ?
+                "The whole hash: " + length + " characters." :
+                "The whole hash has " + length + " characters. Fewer are easier to copy but easier to forge: " +
+                "with 5, someone who can compute hashes can make a different file with the same code in seconds, " +
+                "so a short code catches changes by mistake, not on purpose.");
+        };
+        this.$modal_exam.change(syncExam);
+        this.$modal_exam_algorithm.change(syncExam);
+        this.$modal_exam_digits.on("input change", syncExam);
+        syncExam();
         this.$modal_timezone = this.$modal.find("select.modal-timezone");
         this.$modal_timezone.trigger("change");
         this.$modal_save = this.$modal.find("button.save");
@@ -556,6 +600,11 @@ var AssignmentUI = Backbone.View.extend({
             this.$status.append(" ").append($("<span/>").addClass("label label-warning exam-label")
                 .attr("title", "Exam: the students' notebooks have the Submit button (lock and copy the code on paper)")
                 .text("exam"));
+            this.$status.find(".exam-label").attr("title",
+                "Exam: the students' notebooks have the Submit button; they copy " +
+                (this.model.get("exam_digits") ? "the first " + this.model.get("exam_digits") + " characters of the " : "the ") +
+                ({md5: "MD5", sha1: "SHA-1", sha256: "SHA-256"}[this.model.get("exam_algorithm")] || "MD5") +
+                " of the file on paper");
         }
 
         // edit metadata
@@ -819,8 +868,17 @@ var AssignmentUI = Backbone.View.extend({
             duedate = null;
             timezone = null;
         }
+        var lengths = {md5: 32, sha1: 40, sha256: 64};
+        var algorithm = this.$modal_exam_algorithm.val();
+        var digits = parseInt(this.$modal_exam_digits.val(), 10);
+        if (isNaN(digits) || digits >= lengths[algorithm]) {
+            digits = 0;   // the whole hash
+        } else if (digits < 4) {
+            digits = 4;
+        }
         this.model.save({"duedate_notimezone": duedate, "duedate_timezone": timezone,
-                         "exam_submit": this.$modal_exam.prop("checked")});
+                         "exam_submit": this.$modal_exam.prop("checked"),
+                         "exam_algorithm": algorithm, "exam_digits": digits});
     },
 
     animateSaving: function () {
@@ -908,6 +966,8 @@ var AssignmentUI = Backbone.View.extend({
             this.$modal_duedate = undefined;
             this.$modal_timezone = undefined;
             this.$modal_exam = undefined;
+            this.$modal_exam_algorithm = undefined;
+            this.$modal_exam_digits = undefined;
             this.$modal_save = undefined;
         }
 
