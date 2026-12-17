@@ -589,8 +589,12 @@ export class CourseList{
   default_course_element: HTMLButtonElement;
   dropdown_element: HTMLButtonElement;
   refresh_element: HTMLButtonElement;
+  /** Told whether the exchange has courses (or why it could not be read): without them the list shows the
+   * assignments of the folder instead (local.ts). */
+  on_courses: (found: boolean, error?: string) => void;
 
-  constructor(widget: Widget, course_list_selector: string, default_course_selector: string, dropdown_selector: string, refresh_selector: string, assignment_list: AssignmentList, options: Map<string, string>) {
+  constructor(widget: Widget, course_list_selector: string, default_course_selector: string, dropdown_selector: string, refresh_selector: string, assignment_list: AssignmentList, options: Map<string, string>, on_courses?: (found: boolean, error?: string) => void) {
+  this.on_courses = on_courses ?? (() => undefined);
 
   this.course_list_selector = course_list_selector;
   this.default_course_selector = default_course_selector;
@@ -660,6 +664,7 @@ private async load_list() {
     this.handle_load_list(data)
   } catch (reason) {
     console.error(`Error on GET /courses.\n${reason}`);
+    this.on_courses(false, String(reason));
   }
 
 };
@@ -671,6 +676,7 @@ private handle_load_list(data: { success: any; value: any; }): void {
       this.default_course_element.innerText = "Error fetching courses!";
       this.enable_list();
       this.assignment_list.show_error(data.value);
+      this.on_courses(false, String(data.value));
   }
 };
 
@@ -683,8 +689,10 @@ private load_list_success(data: string[]): void {
       this.default_course_element.innerText = "No courses found.";
       this.assignment_list.clear_list(false);
       this.enable_list()
+      this.on_courses(false);
       return;
   }
+  this.on_courses(true);
 
   if (!this.data.includes(this.current_course)) {
       this.current_course = undefined;

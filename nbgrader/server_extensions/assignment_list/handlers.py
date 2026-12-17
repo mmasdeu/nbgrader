@@ -330,6 +330,27 @@ class AssignmentActionHandler(BaseAssignmentHandler):
             self.finish(json.dumps(self.manager.list_assignments(course_id=course_id)))
 
 
+class LocalAssignmentsHandler(BaseAssignmentHandler):
+    """The assignments that the student has in their folder, without the exchange (from Moodle, or handed out by
+    hand): see :mod:`nbgrader.local_assignments`."""
+
+    @web.authenticated
+    def get(self):
+        from ...local_assignments import find
+        root = getattr(self.contents_manager, "root_dir", None) or self.manager.root_dir
+        result = find(root)
+        # how the course of this folder hands out the assignments, if it says so: a course on Moodle (or by hand)
+        # lists the assignments of the folder even if there is an exchange with courses
+        try:
+            with chdir(self.manager.root_dir):
+                options = self.manager.load_config().get("FormgradeExtension", {})
+            method = options.get("distribution", "") or ("moodle" if options.get("moodle", False) else "")
+        except Exception:
+            method = ""
+        result["distribution"] = method if method in ("exchange", "moodle", "manual") else ""
+        self.finish(json.dumps(result))
+
+
 class CourseListHandler(BaseAssignmentHandler):
 
     @web.authenticated
@@ -373,6 +394,7 @@ default_handlers = [
     (r"/assignments", AssignmentListHandler),
     (r"/assignments/%s" % _assignment_action_regex, AssignmentActionHandler),
     (r"/courses", CourseListHandler),
+    (r"/assignments/local", LocalAssignmentsHandler),
     (r"/nbgrader_version", NbGraderVersionHandler)
 ]
 

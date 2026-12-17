@@ -93,3 +93,54 @@
 #assignments_toolbar {
   padding: 3px;
 }
+
+/* the assignments of the folder, without the exchange (src/assignment_list/local.ts) */
+.nbgrader-LocalAssignments-intro p {
+  margin: 6px 0;
+}
+
+.nbgrader-LocalAssignments-note {
+  color: var(--jp-ui-font-color2);
+  font-size: var(--jp-ui-font-size0);
+}
+
+.nbgrader-LocalAssignments-folder {
+  padding: 6px 0 2px;
+  font-weight: bold;
+  color: var(--jp-ui-font-color2);
+}
+
+.nbgrader-LocalAssignments-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px 150px;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 8px;
+}
+
+.nbgrader-LocalAssignments-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nbgrader-LocalAssignments-state {
+  color: var(--jp-ui-font-color2);
+}
+
+.nbgrader-LocalAssignments-actions {
+  text-align: right;
+}
+
+.nbgrader-LocalAssignments-badge {
+  padding: 0 5px;
+  font-size: var(--jp-ui-font-size0);
+  color: white;
+  background: #6a1b9a;
+  border-radius: 3px;
+}
+
+.nbgrader-LocalAssignments-submitted {
+  color: #2e7d32;
+  font-weight: bold;
+}

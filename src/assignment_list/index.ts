@@ -11,6 +11,7 @@ import {
   CourseList,
   AssignmentList
 } from './assignmentlist';
+import { LocalAssignments } from './local';
 
 export class AssignmentListWidget extends Widget {
 
@@ -25,7 +26,8 @@ export class AssignmentListWidget extends Widget {
       '  <div id="assignments_toolbar" class="row list_toolbar">',
       '    <div class="col-sm-8 no-padding">',
       '      <span id="assignments_list_info" class="toolbar_info">Released, downloaded, and submitted assignments for course:</span>',
-      '      <div class="btn-group btn-group-xs">',
+      '      <span id="local_assignments_info" class="toolbar_info" hidden>Assignments in this folder</span>',
+      '      <div class="btn-group btn-group-xs" id="course_list_group">',
       '        <button type="button" class="btn btn-default" id="course_list_default">Loading, please wait...</button>',
       '        <button type="button" class="btn btn-default dropdown-toggle" id="course_list_dropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" disabled="disabled">',
       '          <span class="caret"></span>',
@@ -43,7 +45,8 @@ export class AssignmentListWidget extends Widget {
       '  </div>',
       '  <div class="alert alert-danger version_error">',
       '  </div>',
-      '  <div class="panel-group">',
+      '  <div id="local_assignments" hidden></div>',
+      '  <div class="panel-group" id="exchange_assignments">',
       '    <div class="panel panel-default">',
       '      <div class="panel-heading">',
       '        Released assignments',
@@ -99,6 +102,7 @@ export class AssignmentListWidget extends Widget {
       '      </div>',
       '    </div>',
       '  </div>   ',
+      '  <p class="nbgrader-LocalAssignments-note"><a href="#" id="assignments_view_toggle" hidden></a></p>',
       '</div>'
   ].join('\n'));
 
@@ -115,13 +119,58 @@ export class AssignmentListWidget extends Widget {
       options,
       this.app);
 
+    // without the exchange (Moodle, or files handed out by hand): the assignments of the folder
+    const local = new LocalAssignments(this.node.querySelector('#local_assignments') as HTMLElement, this.app);
+    const show = (id: string, visible: boolean) => {
+      (this.node.querySelector('#' + id) as HTMLElement).hidden = !visible;
+    };
+    // which view: the configuration of the course of this folder decides (Moodle or by hand: the folder); without
+    // it, the exchange if it has courses; the link at the bottom switches to the other one
+    let exchangeFound = false;
+    let chosen: 'exchange' | 'local' | null = null;
+    const render = (view: 'exchange' | 'local', note?: string) => {
+      const exchange = view === 'exchange';
+      show('exchange_assignments', exchange);
+      show('assignments_list_info', exchange);
+      show('course_list_group', exchange);
+      show('local_assignments', !exchange);
+      show('local_assignments_info', !exchange);
+      const toggle = this.node.querySelector('#assignments_view_toggle') as HTMLAnchorElement;
+      toggle.hidden = exchange ? false : !exchangeFound;
+      toggle.textContent = exchange
+        ? 'Show the assignments in this folder (from Moodle, or handed out by hand) instead'
+        : 'Show the nbgrader exchange instead';
+      toggle.onclick = event => {
+        event.preventDefault();
+        chosen = exchange ? 'local' : 'exchange';
+        render(chosen);
+      };
+      if (!exchange) {
+        void local.load(note);
+      }
+    };
+    const onCourses = async (found: boolean, error?: string) => {
+      exchangeFound = found;
+      if (chosen !== null) {
+        render(chosen);
+        return;
+      }
+      const method = await local.distribution();
+      if (!found || method === 'moodle' || method === 'manual') {
+        render('local', !found && error ? `(The nbgrader exchange could not be read: ${error})` : undefined);
+      } else {
+        render('exchange');
+      }
+    };
+
     new CourseList(this,
       'course_list',
       'course_list_default',
       'course_list_dropdown',
       'refresh_assignments_list',
       assignment_l,
-      options
+      options,
+      onCourses
     );
 
     this.checkNbGraderVersion();
