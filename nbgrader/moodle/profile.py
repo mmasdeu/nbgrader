@@ -27,6 +27,8 @@ PROFILES: Dict[str, Dict[str, str]] = {
         comment_stubs="El que reben els estudiants en lloc de la solució",
         comment_moodle="Campus Virtual (Moodle): botons per baixar la tasca, importar les trameses i exportar les notes",
         comment_late="Penalització per entrega tardana: l'hora de la tramesa es llegeix del full de qualificació",
+        comment_exam=("Exàmens amb el codi copiat al full (botó Entrega): marqueu la casella Exam de la tasca al "
+                      "formgrader; idioma del botó i funció de hash (md5, sha1 o sha256)"),
         guide_title="Com treballar amb el Campus Virtual",
         guide=dedent(
             """\
@@ -63,6 +65,8 @@ PROFILES: Dict[str, Dict[str, str]] = {
         comment_stubs="Lo que reciben los estudiantes en lugar de la solución",
         comment_moodle="Campus Virtual (Moodle): botones para bajar la tarea, importar las entregas y exportar las notas",
         comment_late="Penalización por entrega tardía: la hora de la entrega se lee de la hoja de calificaciones",
+        comment_exam=("Exámenes con el código copiado en la hoja (botón Entregar): marque la casilla Exam de la tarea "
+                      "en el formgrader; idioma del botón y función de hash (md5, sha1 o sha256)"),
         guide_title="Cómo trabajar con el Campus Virtual",
         guide=dedent(
             """\
@@ -98,6 +102,8 @@ PROFILES: Dict[str, Dict[str, str]] = {
         comment_stubs="What the students get instead of the solution",
         comment_moodle="Moodle: buttons to download the assignment, import the submissions and export the grades",
         comment_late="Late penalties: the time of each submission is read from the grading worksheet",
+        comment_exam=("Exams with the code copied on paper (Submit button): tick the Exam box of the assignment in "
+                      "the formgrader; language of the button and hash function (md5, sha1 or sha256)"),
         guide_title="How to work with Moodle",
         guide=dedent(
             """\
@@ -145,6 +151,10 @@ c.FormgradeExtension.moodle = True
 # c.MoodleCollector.timezone = 'Europe/Madrid'
 # c.LateSubmissionPlugin.penalty_method = 'percent_per_day'
 # c.LateSubmissionPlugin.penalty_percent = 10
+
+# {comment_exam}
+c.ExamSubmit.language = {language!r}
+# c.ExamSubmit.algorithm = 'md5'
 '''
 
 
@@ -214,7 +224,7 @@ def create_course(path: str, language: str = "ca", course_id: str = "", force: b
     os.makedirs(os.path.join(path, "imports"), exist_ok=True)
 
     with open(config_path, "w", encoding="utf-8") as f:
-        f.write(CONFIG.format(course_id=course_id, **texts))
+        f.write(CONFIG.format(course_id=course_id, language=language, **texts))
 
     header = new_notebook(cells=[
         new_markdown_cell(texts["header"]),

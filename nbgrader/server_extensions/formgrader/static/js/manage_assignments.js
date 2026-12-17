@@ -111,6 +111,18 @@ var AssignmentUI = Backbone.View.extend({
         timezone.append($("<td/>").append(createTimezoneSelect("modal-timezone")));
         tablebody.append(createDuedateConfirmation(duedate.find("input.modal-duedate"), timezone.find("select")));
 
+        // an exam handed in on paper (see nbgrader/exam_submit.py)
+        var exam = $("<tr/>");
+        tablebody.append(exam);
+        exam.append($("<td/>").addClass("align-middle").text("Exam"));
+        exam.append($("<td/>").append($("<label/>").addClass("modal-exam-label")
+            .append($("<input/>").attr("type", "checkbox").addClass("modal-exam"))
+            .append(" Submit button: the students lock the notebook and copy its code (a hash) on paper")
+            .append($("<br/>"))
+            .append($("<small/>").addClass("text-muted").text(
+                "Generate the assignment again after changing this. Students without nbgrader get a cell that " +
+                "does the same. Check the codes in the list of submissions."))));
+
         var footer = $("<div/>");
         footer.append($("<button/>")
             .addClass("btn btn-primary save")
@@ -134,6 +146,8 @@ var AssignmentUI = Backbone.View.extend({
             });
         }
         // the date is shown in the time zone of the server (see NbGraderAPI.get_assignment)
+        this.$modal_exam = this.$modal.find("input.modal-exam");
+        this.$modal_exam.prop("checked", !!this.model.get("exam_submit"));
         this.$modal_timezone = this.$modal.find("select.modal-timezone");
         this.$modal_timezone.trigger("change");
         this.$modal_save = this.$modal.find("button.save");
@@ -538,6 +552,11 @@ var AssignmentUI = Backbone.View.extend({
             this.$status.attr("data-order", "released");
             this.$status.append($("<span/>").addClass("label label-success").text("released"));
         }
+        if (this.model.get("exam_submit")) {
+            this.$status.append(" ").append($("<span/>").addClass("label label-warning exam-label")
+                .attr("title", "Exam: the students' notebooks have the Submit button (lock and copy the code on paper)")
+                .text("exam"));
+        }
 
         // edit metadata
         this.$edit.append($("<a/>")
@@ -800,7 +819,8 @@ var AssignmentUI = Backbone.View.extend({
             duedate = null;
             timezone = null;
         }
-        this.model.save({"duedate_notimezone": duedate, "duedate_timezone": timezone});
+        this.model.save({"duedate_notimezone": duedate, "duedate_timezone": timezone,
+                         "exam_submit": this.$modal_exam.prop("checked")});
     },
 
     animateSaving: function () {
@@ -887,6 +907,7 @@ var AssignmentUI = Backbone.View.extend({
             this.$modal = undefined;
             this.$modal_duedate = undefined;
             this.$modal_timezone = undefined;
+            this.$modal_exam = undefined;
             this.$modal_save = undefined;
         }
 

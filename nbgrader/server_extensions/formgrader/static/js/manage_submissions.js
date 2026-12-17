@@ -363,9 +363,84 @@ var updateAutogradeAll = function () {
     $("#autograde-all").text(pending > 0 ? "Autograde all (" + pending + ")" : "Autograde all");
 };
 
+// The hashes of the submitted notebooks, to compare with the codes that the students of an exam copied on paper
+// (the Submit button, see nbgrader/exam_submit.py). A code typed in the box finds its submission.
+var showHashes = function () {
+    var clean = function (text) { return text.toLowerCase().replace(/[\s:-]/g, ""); };
+    $.get(base_url + "/formgrader/api/assignment/" + encodeURIComponent(assignment_id) + "/hashes")
+        .done(function (response) {
+            response = typeof response === "string" ? JSON.parse(response) : response;
+            var rows = response.hashes;
+            var body = $("<div/>");
+            if (rows.length === 0) {
+                body.append($("<p/>").text("There are no submissions yet."));
+                createModal("hashes-modal", "Codes of the submissions", body);
+                return;
+            }
+            body.append($("<p/>").text(
+                "The " + response.algorithm.toUpperCase() + " of each submitted notebook. Type a code from a paper " +
+                "(spaces do not matter, the first characters are enough) to find its submission."));
+            var input = $("<input/>").attr("type", "text").addClass("form-control hashes-search")
+                .attr("placeholder", "code copied on the paper");
+            var result = $("<p/>").addClass("hashes-result");
+            body.append(input).append(result);
+            var table = $("<table/>").addClass("table table-condensed hashes-table");
+            table.append($("<thead/>").append($("<tr/>")
+                .append($("<th/>").text("Student"))
+                .append($("<th/>").text("ID"))
+                .append($("<th/>").text("Notebook"))
+                .append($("<th/>").text(response.algorithm.toUpperCase()))));
+            var tbody = $("<tbody/>");
+            rows.forEach(function (row) {
+                var name = [row.last_name, row.first_name].filter(Boolean).join(", ");
+                tbody.append($("<tr/>").attr("data-hash", row.hash)
+                    .append($("<td/>").text(name || "-"))
+                    .append($("<td/>").text(row.student))
+                    .append($("<td/>").text(row.notebook))
+                    .append($("<td/>").append($("<code/>").text(row.grouped))));
+            });
+            table.append(tbody);
+            body.append(table);
+            body.append($("<a/>").attr("href", base_url + "/formgrader/api/assignment/" +
+                encodeURIComponent(assignment_id) + "/hashes?format=csv").text("Download as CSV"));
+            input.on("input", function () {
+                var code = clean(input.val());
+                tbody.find("tr").removeClass("success danger");
+                if (code.length < 4) {
+                    result.text("");
+                    return;
+                }
+                var found = tbody.find("tr").filter(function () {
+                    return $(this).attr("data-hash").indexOf(code) === 0;
+                });
+                found.addClass("success");
+                if (found.length === 0) {
+                    result.removeClass("text-success").addClass("text-danger")
+                        .text("No submitted notebook has this code.");
+                } else if (found.length === 1 && code.length === found.attr("data-hash").length) {
+                    result.removeClass("text-danger").addClass("text-success")
+                        .text("It matches: " + found.find("td").eq(0).text() + " (" + found.find("td").eq(1).text() +
+                              "), " + found.find("td").eq(2).text() + ".");
+                } else {
+                    result.removeClass("text-danger text-success")
+                        .text(found.length + " notebook(s) start with this code: type more of it.");
+                }
+            });
+            var modal = createModal("hashes-modal", "Codes of the submissions", body);
+            modal.on("shown.bs.modal", function () { input.focus(); });
+        })
+        .fail(function (xhr) {
+            createModal("error-modal", "Error", "The codes could not be computed: " + (xhr.statusText || "error"));
+        });
+};
+
 var models = undefined;
 var views = [];
 $(window).on('load', function () {
+    $("#submission-hashes").click(function (event) {
+        event.preventDefault();
+        showHashes();
+    });
     $("#autograde-all").click(function (event) {
         event.preventDefault();
         if (!$(this).hasClass("disabled")) {

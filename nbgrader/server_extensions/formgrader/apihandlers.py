@@ -20,6 +20,7 @@ from ...latepenalty import get_late_penalty_plugin, update_late_penalty
 from ...moodle.profile import ExistsError, ProfileError, create_course, describe_course, valid_course_id
 from ...moodle.profile import PROFILES, LANGUAGE_NAMES
 from ...distribution import METHODS, create_exchange_folder, write_options
+from ... import exam_submit
 
 
 def _parse_number(data: dict, key: str) -> Optional[float]:
@@ -202,7 +203,20 @@ class AssignmentHandler(BaseApiHandler):
         sourcedir = os.path.abspath(self.coursedir.format_path(self.coursedir.source_directory, '.', assignment_id))
         if not os.path.isdir(sourcedir):
             os.makedirs(sourcedir)
+        if isinstance(data.get("exam_submit"), bool):
+            self._set_exam(assignment_id, data["exam_submit"])
         self.write(json.dumps(self.api.get_assignment(assignment_id)))
+
+    def _set_exam(self, assignment_id, exam):
+        """Add the assignment to ``ExamSubmit.assignments`` (its notebooks get the Submit button), or remove it, in
+        the block of options that the formgrader writes in nbgrader_config.py."""
+        config = self.settings['nbgrader_formgrader'].distribution_config()
+        names = exam_submit.exam_assignments(config)
+        if exam == (assignment_id in names):
+            return
+        names = names + [assignment_id] if exam else [name for name in names if name != assignment_id]
+        write_options(os.path.join(self.coursedir.root, "nbgrader_config.py"),
+                      {"ExamSubmit.assignments": sorted(names) if names else None})
 
     @web.authenticated
     @check_xsrf
@@ -266,22 +280,52 @@ class UpdateNotebookMetadataHandler(BaseApiHandler):
             self.write(json.dumps({"success": True, "metadata": metadata}))
 
 
-def _kernel_specs():
-    """The kernels installed where the formgrader runs (``{}`` if they cannot be read)."""
+def _kernel_specs(handler):
+    """The kernels of the server where the formgrader runs (its own kernel spec manager: with nb_conda_kernels, for
+    example, the kernels are called ``conda-env-...``), or ``{}`` if they cannot be read."""
     try:
-        from jupyter_client.kernelspec import KernelSpecManager
-        return KernelSpecManager().get_all_specs()
+        manager = handler.kernel_spec_manager
+        specs = manager.get_all_specs()
+        if hasattr(specs, "__await__"):   # an asynchronous manager: read them directly
+            specs.close()
+            raise TypeError
+        return specs
     except Exception:
-        return {}
+        try:
+            from jupyter_client.kernelspec import KernelSpecManager
+            return KernelSpecManager().get_all_specs()
+        except Exception:
+            return {}
+
+
+def _template_kernels(specs):
+    """The kernels offered for the templates (their code is Python; SageMath is Python too), SageMath first, and the
+    one to preselect: ``[{name, display_name, installed}], default``."""
+    found = []
+    for name, info in specs.items():
+        spec = info.get("spec", {})
+        language = str(spec.get("language", "")).lower()
+        if language in ("python", "sage"):
+            found.append({"name": name, "display_name": spec.get("display_name", name), "installed": True,
+                          "language": language})
+    if not found:
+        found = [dict(spec, installed=False) for spec in KNOWN_KERNELS.values()]
+    found.sort(key=lambda k: (k["language"] != "sage", k["name"] not in KNOWN_KERNELS, k["display_name"].lower()))
+    default = found[0]["name"]
+    for name in ("sagemath", "python3"):
+        if any(k["name"] == name and k["installed"] for k in found):
+            default = name
+            break
+    return [{key: k[key] for key in ("name", "display_name", "installed")} for k in found], default
 
 
 class NotebookTemplatesHandler(BaseApiHandler):
     @web.authenticated
     @check_xsrf
     def get(self):
-        """The templates of the "+ notebook" dialog, and the kernels it offers (the installed ones, and Python 3 and
-        SageMath, the languages of the templates), with the default: SageMath if it is installed, else Python 3."""
-        specs = _kernel_specs()
+        """The templates of the "+ notebook" dialog, and the kernels it offers (the Python and SageMath kernels of the
+        server, SageMath first), with the one to preselect."""
+        specs = _kernel_specs(self)
         templates = [
             {"name": name, "label": label, "group": group, "kernel": kernel}
             for name, label, group, kernel in TEMPLATE_CHOICES]
@@ -289,19 +333,46 @@ class NotebookTemplatesHandler(BaseApiHandler):
         if custom and os.path.isfile(custom):
             templates.insert(0, {"name": "custom", "label": os.path.basename(custom), "group": "Configured",
                                  "kernel": ""})
-        kernels = {name: spec["display_name"] for name, spec in KNOWN_KERNELS.items()}
-        # the code of the templates is Python (SageMath is Python too)
-        for name, info in specs.items():
-            if str(info.get("spec", {}).get("language", "")).lower() in ("python", "sage"):
-                kernels[name] = info.get("spec", {}).get("display_name", name)
-        installed = set(specs)
-        default = "sagemath" if "sagemath" in installed else "python3"
-        self.write(json.dumps({
-            "templates": templates,
-            "kernels": [{"name": name, "display_name": label, "installed": name in installed}
-                        for name, label in sorted(kernels.items(), key=lambda item: item[1].lower())],
-            "default_kernel": default,
-        }))
+        kernels, default = _template_kernels(specs)
+        self.write(json.dumps({"templates": templates, "kernels": kernels, "default_kernel": default}))
+
+
+class SubmissionHashesHandler(BaseApiHandler):
+    @web.authenticated
+    @check_xsrf
+    @check_notebook_dir
+    def get(self, assignment_id):
+        """The hashes of the submitted notebooks of an assignment, to compare with what the students copied on
+        paper (see :mod:`nbgrader.exam_submit`), with the names of the students. ``?format=csv`` gives a CSV file."""
+        config = self.settings['nbgrader_formgrader'].distribution_config()
+        algorithm = self.get_argument("algorithm", exam_submit.exam_algorithm(config))
+        if algorithm not in exam_submit.ALGORITHMS:
+            raise web.HTTPError(400, reason="Unknown hash function '{}'".format(algorithm))
+        rows = exam_submit.submission_hashes(self.coursedir, assignment_id, algorithm)
+        names = {}
+        try:
+            for student in self.gradebook.students:
+                names[student.id] = (student.last_name or "", student.first_name or "")
+        except Exception:
+            pass
+        for row in rows:
+            last, first = names.get(row["student"], ("", ""))
+            row["last_name"], row["first_name"] = last, first
+        rows.sort(key=lambda row: (row["last_name"].lower(), row["first_name"].lower(), row["student"], row["notebook"]))
+        if self.get_argument("format", "json") == "csv":
+            import csv
+            import io
+            out = io.StringIO()
+            writer = csv.writer(out)
+            writer.writerow(["student", "last_name", "first_name", "notebook", "algorithm", "hash"])
+            for row in rows:
+                writer.writerow([row["student"], row["last_name"], row["first_name"], row["notebook"],
+                                 row["algorithm"], row["hash"]])
+            self.set_header("Content-Type", "text/csv; charset=utf-8")
+            self.set_header("Content-Disposition", 'attachment; filename="{}_hashes.csv"'.format(assignment_id))
+            self.write(out.getvalue())
+            return
+        self.write(json.dumps({"algorithm": algorithm, "hashes": rows}))
 
 
 class AddNotebookHandler(BaseApiHandler):
@@ -325,7 +396,7 @@ class AddNotebookHandler(BaseApiHandler):
                 400, reason="Invalid notebook name: use only letters, numbers, hyphens and underscores")
         template = data.get("template", "starter")
         kernel = data.get("kernel") or None
-        specs = _kernel_specs() if kernel else {}
+        specs = _kernel_specs(self) if kernel else {}
         if kernel is not None and kernel not in specs and kernel not in KNOWN_KERNELS:
             raise web.HTTPError(400, reason="Unknown kernel '{}'".format(kernel))
 
@@ -758,6 +829,7 @@ default_handlers = [
     (r"/formgrader/api/moodle/([^/]+)/export", MoodleExportHandler),
     (r"/formgrader/api/moodle/([^/]+)/download/(grades|feedback)", MoodleDownloadHandler),
     (r"/formgrader/api/assignment/([^/]+)/notebook", AddNotebookHandler),
+    (r"/formgrader/api/assignment/([^/]+)/hashes", SubmissionHashesHandler),
     (r"/formgrader/api/assignment/([^/]+)", AssignmentHandler),
     (r"/formgrader/api/assignment/([^/]+)/assign", AssignHandler),
     (r"/formgrader/api/assignment/([^/]+)/unrelease", UnReleaseHandler),

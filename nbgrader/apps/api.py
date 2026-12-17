@@ -9,6 +9,7 @@ import warnings
 from traitlets.config import LoggingConfigurable, Config, get_config
 from traitlets import Instance, Enum, Unicode, observe
 
+from .. import exam_submit
 from ..coursedir import CourseDirectory
 from ..converters import GenerateAssignment, Autograde, GenerateFeedback, GenerateSolution
 from ..exchange import ExchangeFactory, ExchangeError
@@ -506,6 +507,8 @@ class NbGraderAPI(LoggingConfigurable):
             assignment["num_needs_manual_grade"],
             assignment["num_feedback_generated"],
             self.distribution)
+        # an exam handed in on paper: its notebooks get the Submit button (see nbgrader.exam_submit)
+        assignment["exam_submit"] = exam_submit.is_exam(self.config, assignment_id)
 
         return assignment
 

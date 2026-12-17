@@ -54,6 +54,7 @@ export class ChoiceBoxes implements IDisposable {
         return;
       }
       panel.model.contentChanged.connect(this.schedule, this);
+      panel.model.stateChanged.connect(this.schedule, this);   // read-only or not
       panel.content.activeCellChanged.connect(this.schedule, this);
       this.schedule();
     });
@@ -72,6 +73,7 @@ export class ChoiceBoxes implements IDisposable {
       window.clearTimeout(this._timer);
     }
     this._panel.model?.contentChanged.disconnect(this.schedule, this);
+    this._panel.model?.stateChanged.disconnect(this.schedule, this);
     this._panel.content?.activeCellChanged.disconnect(this.schedule, this);
     this._panel.node?.querySelectorAll(`.${BOX_CLASS}`).forEach(box => this._disposeRenderers(box as HTMLElement));
   }
@@ -164,7 +166,9 @@ export class ChoiceBoxes implements IDisposable {
 
     let box = area.querySelector(`:scope > .${BOX_CLASS}`) as HTMLElement | null;
     const editing = box?.dataset.editing === '1';
-    const signature = JSON.stringify([question, chosen, instructor !== null, showCode, tests, worth, editing]);
+    // a read-only notebook (an exam that was submitted, see exam_submit) cannot be answered any more
+    const readOnly = !!this._panel.model?.readOnly;
+    const signature = JSON.stringify([question, chosen, instructor !== null, showCode, tests, worth, editing, readOnly]);
     if (box !== null && box.dataset.signature === signature) {
       return;
     }
@@ -264,7 +268,12 @@ export class ChoiceBoxes implements IDisposable {
       input.type = 'radio';
       input.name = name;
       input.checked = chosen === i;
+      input.disabled = readOnly;
       input.addEventListener('change', () => {
+        if (this._panel.model?.readOnly) {
+          this.schedule();
+          return;
+        }
         if (!input.checked) {
           return;
         }

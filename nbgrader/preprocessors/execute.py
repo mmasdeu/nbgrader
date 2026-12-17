@@ -73,6 +73,15 @@ class Execute(NbGraderPreprocessor, ExecutePreprocessor):
         kwargs.setdefault('kernel_manager_class', AsyncKernelManager)
         super().__init__(*args, **kwargs)
 
+    def preprocess_cell(self, cell, resources, index):
+        # the cell that locks an exam (see nbgrader.exam_submit) is for the student's own session, never run here
+        if cell.get("metadata", {}).get("nbgrader_submit"):
+            if cell.cell_type == "code":
+                cell.outputs = []
+                cell.execution_count = None
+            return cell, resources
+        return super().preprocess_cell(cell, resources, index)
+
     def on_cell_executed(self, **kwargs):
         cell = kwargs['cell']
         reply = kwargs['execute_reply']

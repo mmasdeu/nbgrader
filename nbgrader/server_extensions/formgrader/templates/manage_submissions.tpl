@@ -56,6 +56,7 @@ nbgrader autograde "{{ assignment_id }}"</pre>
 <p>
   <a href="#" id="autograde-all" class="btn btn-primary" title="Autograde the submissions that have not been autograded yet">Autograde all</a>
   <span id="autograde-progress" class="text-muted" style="margin-left: 1em;"></span>
+  <a href="#" id="submission-hashes" class="btn btn-default" style="float: right;" title="The hash of each submitted notebook, to compare with the code that the students copied on paper (exams with the Submit button)">Check the paper codes</a>
 </p>
 {%- endblock -%}
 

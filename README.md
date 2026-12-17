@@ -29,6 +29,7 @@ Campus Virtual of the Universitat Autònoma de Barcelona, UAB):
 [Writing assignments](#writing-assignments) ·
 [Grading](#grading) ·
 [Moodle](#moodle) ·
+[Exams handed in on paper](#exams-handed-in-on-paper) ·
 [Differences from the original](#differences-from-the-original) ·
 [Configuration](#configuration) ·
 [Status and limits](#status-and-limits) ·
@@ -321,6 +322,44 @@ the error message lists the columns it found). The full guide is in
 
 ---
 
+## Exams handed in on paper
+
+For exams without network: when students are done they lock the notebook and copy a code (a hash of the file) on the
+paper they hand in. Once the network is back they upload the file to Moodle, and the code proves that it is the file
+they had at the end of the exam.
+
+**Set it up.** In the formgrader, the pencil of the assignment → tick **Exam** → *Generate*. (Or
+`c.ExamSubmit.assignments = ['exam1']` in `nbgrader_config.py`; `c.ExamSubmit.all_assignments = True` for every
+assignment.) The assignment shows an *exam* label. Options: `ExamSubmit.algorithm` (`md5`, the default and the
+shortest to copy, `sha1` or `sha256`) and `ExamSubmit.language` (`ca`, `es` or `en`; `moodle_init` sets the language of
+the course).
+
+**The students.**
+
+- With this nbgrader installed, the notebook has a **Submit** button (*Entrega* in Catalan) at the start of the
+  toolbar. It saves the notebook, makes the file read-only and shows the code, large and in groups of four characters,
+  with the name of the file to upload. From then on JupyterLab cannot save the notebook, the cells cannot be edited and
+  the multiple choice options cannot be clicked; the button says *Submitted ✓* and shows the code again (also after
+  closing and opening the notebook). It can also **unlock** the notebook, after a warning that the code copied is no
+  longer valid.
+- **Without nbgrader** (a vanilla Python or SageMath), the last cell of the notebook does the same in plain Python: run
+  it after saving, answer *yes*, and it locks the file and prints the code. Run All stops at it and asks, so it does not
+  lock anything by accident. It finds the file through the variable `JPY_SESSION_NAME` that Jupyter (jupyter_server 2)
+  gives the kernel, or the one of VS Code. The code covers what was **saved**: the cell prints the time of the last
+  save, and a function (`desbloqueja()`, `desbloquear()`, `unlock()`) unlocks it to save again.
+
+**Check the papers.** On the submissions page of the assignment, **Check the paper codes** lists the code of each
+submitted notebook (with the names of the students); type a code from a paper (case and spaces do not matter, the first
+characters are enough) and it says whose it is, or that no submission has it. *Download as CSV* gives the list. The
+submissions imported from Moodle are byte-for-byte copies of the uploaded files, so their codes are those of the papers;
+`md5sum` on the files downloaded from Moodle gives the same codes.
+
+Locking is a read-only file: it protects against changes by mistake, not against a student who changes the file by other
+means (then the code on paper no longer matches, which is the point). If Jupyter runs as root, read-only files can still
+be written. nbgrader never runs the cell when grading.
+
+---
+
 ## Differences from the original
 
 For people who know nbgrader 0.9.6. Everything not listed works as before: the formgrader, the assignment list, the exchange,
@@ -364,6 +403,7 @@ the gradebook, the command line tools, the metadata (schema version 3) and the e
 | Icons for each step | Also a **Next Step** column (stage of each assignment and a button for what comes next), tooltips, a summary after Generate. |
 | Autograde one student at a time, or all from the terminal | **Autograde all** on the submissions page, with progress. |
 | Free-text due-date time zone; duplicate assignment names can be created | **Time-zone picker** with a live confirmation; names validated, duplicates refused. |
+| No support for exams on paper | **Submit** button that locks the notebook and gives a hash to copy on paper (a plain Python cell for students without nbgrader), and a page to check the codes. |
 | Collect from an exchange or `zip_collect` | Also **`moodle_collect`, `moodle_export`, `moodle_init`**, formgrader buttons and a JupyterLab menu entry for Moodle. |
 | Jupyter's orange and blue | A **purple** colour scheme, so this fork is not mistaken for the original. |
 | `ClearSolutions.code_stub` without Sage | Default stub for the language `sage`. |
@@ -384,12 +424,13 @@ the gradebook, the command line tools, the metadata (schema version 3) and the e
   *Mark Solution Region* on a plain code cell makes an autograded question.
 - New formgrader HTTP endpoints: `POST /formgrader/api/assignment/<id>` (creates only), `…/assignment/<id>/notebook`,
   `…/preview_student_version`, `…/update_notebook_metadata`, `…/moodle_setup`, `…/moodle/<id>/…` and
-  `/formgrader/api/distribution`, `/formgrader/api/notebook_templates`. The assignment and
+  `/formgrader/api/distribution`, `/formgrader/api/notebook_templates`, `…/assignment/<id>/hashes`, and for the
+  students `/nbgrader/exam_submit`. The assignment and
   submission models have new fields (`stage`, `next_step`, `late_submission_penalty`, `final_score`, …).
 - New Python modules: `nbgrader.grading`, `nbgrader.latepenalty`, `nbgrader.preview`, `nbgrader.starter`,
-  `nbgrader.metadata_update`, `nbgrader.moodle`, `nbgrader.distribution`, and the preprocessor `SplitCells`.
+  `nbgrader.metadata_update`, `nbgrader.moodle`, `nbgrader.distribution`, `nbgrader.exam_submit`, and the preprocessors `ExamSubmit` and `SplitCells`.
 
-The reasons for each change, what was tested and what was not, are in `ITEM_1.md` to `ITEM_36.md`; `PLAN.md` is the plan
+The reasons for each change, what was tested and what was not, are in `ITEM_1.md` to `ITEM_37.md`; `PLAN.md` is the plan
 they come from.
 
 ---
@@ -406,6 +447,7 @@ All options have defaults that keep the original behaviour unless noted. Put the
 | `Validator.duplicated_warning` | the warning about pasted copies |
 | `LateSubmissionPlugin.penalty_method` and `penalty_percent`, `max_penalty_percent`, `grace_period`, `penalty_base` | see [Grading](#grading) and `nbgrader/docs/source/plugins/late-plugin.rst` |
 | `SplitCells.tests_delimiter`, `SplitCells.choice_question_cell` | `AUTOGRADER TESTS`; `True` (the question of a multiple choice question is a Markdown cell of its own for the students) |
+| `ExamSubmit.assignments`, `.all_assignments`, `.algorithm`, `.language`, `.add_cell` | exams handed in on paper (see [above](#exams-handed-in-on-paper)): `[]`, `False`, `md5`, `en`, `True` |
 | `FormgradeExtension.notebook_template` | a notebook file for the "+ notebook" button (template `custom`) |
 | `FormgradeExtension.distribution` | `exchange`, `moodle` or `manual`: how the files reach the students (the guide of the formgrader sets it). Empty (default): detected |
 | `FormgradeExtension.moodle` | `False` by default; `True` shows the Moodle buttons (`moodle_init` sets it). A `distribution` other than `moodle` wins |
@@ -419,7 +461,7 @@ All options have defaults that keep the original behaviour unless noted. Put the
 
 - The Python side has tests (`nbgrader/tests`), including end-to-end runs of `generate_assignment` → `autograde` →
   export, with invented Moodle files and, by hand, a real SageMath kernel for the exam templates and the Catalan templates.
-- The JupyterLab interface (badges, popup, Student view, multiple choice, the Moodle buttons, the course setup and the formgrader guide) was
+- The JupyterLab interface (badges, popup, Student view, multiple choice, the Moodle buttons, the course setup, the formgrader guide and the Submit button) was
   exercised by hand in JupyterLab 4.2 with a headless browser. **Not checked:** Notebook 7, dark themes, and the Playwright
   (galata) UI tests, which were rewritten for the new interface but **have not been run**.
 - Multiple choice questions are for Python and Sage notebooks; one correct option, all or nothing (apart from the penalty).

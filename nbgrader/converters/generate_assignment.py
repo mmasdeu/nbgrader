@@ -18,6 +18,7 @@ from ..preprocessors import (
     ClearOutput,
     ClearHiddenTests,
     ClearMarkScheme,
+    ExamSubmit,
 )
 from traitlets.config.loader import Config
 from typing import Any
@@ -71,10 +72,12 @@ class GenerateAssignment(BaseConverter):
         ClearMarkScheme,
         ComputeChecksums,
         CheckCellMetadata,
+        ExamSubmit,
     ]).tag(config=True)
     # NB: SplitCells must come first: it turns a cell with an answer and its tests into two cells.
     # NB: ClearHiddenTests must come after ComputeChecksums and SaveCells.
     # ComputerChecksums must come again after ClearHiddenTests.
+    # ExamSubmit is last: its cells are ordinary cells, which nbgrader does not grade.
 
     def _load_config(self, cfg: Config, **kwargs: Any) -> None:
         if 'Assign' in cfg:

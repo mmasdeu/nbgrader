@@ -20,6 +20,7 @@ from .clearhiddentests import ClearHiddenTests
 from .clearmarkingscheme import ClearMarkScheme
 from .overwritekernelspec import OverwriteKernelspec
 from .ignorepattern import IgnorePattern
+from .examsubmit import ExamSubmit
 
 __all__ = [
     "AssignLatePenalties",
@@ -43,4 +44,5 @@ __all__ = [
     "ClearMarkScheme",
     "OverwriteKernelspec",
     "IgnorePattern",
+    "ExamSubmit",
 ]

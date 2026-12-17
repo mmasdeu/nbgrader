@@ -17,6 +17,7 @@ from ...apps import NbGrader
 from ...validator import Validator
 from ...nbgraderformat import SchemaTooOldError, SchemaTooNewError
 from ... import __version__ as nbgrader_version
+from ... import exam_submit
 
 
 static = os.path.join(os.path.dirname(__file__), 'static')
@@ -127,13 +128,57 @@ class NbGraderVersionHandler(JupyterHandler):
         self.finish(json.dumps(result))
 
 
+class ExamSubmitHandler(JupyterHandler):
+    """The Submit button of an exam (see :mod:`nbgrader.exam_submit`): lock the notebook and give its hash.
+
+    POST ``{"path": <notebook>, "action": "status" | "submit" | "unlock"}``. The hash function is the one written in
+    the notebook by ``generate_assignment``; a notebook without it is refused."""
+
+    def _os_path(self, path: str) -> str:
+        manager = self.contents_manager
+        if not hasattr(manager, "_get_os_path"):
+            raise web.HTTPError(400, reason="The notebooks are not files on this server")
+        os_path = manager._get_os_path(path.strip("/"))   # refuses paths outside the root folder
+        if not os.path.isfile(os_path):
+            raise web.HTTPError(404, reason="No such notebook: {}".format(path))
+        return os_path
+
+    @web.authenticated
+    def post(self):
+        data = self.get_json_body() or {}
+        path = data.get("path")
+        action = data.get("action", "status")
+        if not isinstance(path, str) or action not in ("status", "submit", "unlock"):
+            raise web.HTTPError(400, reason="Expected a path and an action (status, submit or unlock)")
+        os_path = self._os_path(path)
+        settings = exam_submit.settings(os_path)
+        if settings is None:
+            raise web.HTTPError(400, reason="This notebook is not an exam to submit")
+        algorithm = settings["algorithm"]
+        try:
+            if action == "submit":
+                result = exam_submit.submit(os_path, algorithm)
+                self.log.info("Exam submitted: %s (%s %s)", path, algorithm, result["hash"])
+            elif action == "unlock":
+                exam_submit.unlock(os_path)
+                self.log.info("Exam unlocked: %s", path)
+                result = exam_submit.status(os_path, algorithm)
+            else:
+                result = exam_submit.status(os_path, algorithm)
+        except OSError as e:
+            raise web.HTTPError(500, reason="The notebook could not be locked or read: {}".format(e))
+        result.update(settings)
+        self.finish(json.dumps(result))
+
+
 #-----------------------------------------------------------------------------
 # URL to handler mappings
 #-----------------------------------------------------------------------------
 
 default_handlers = [
     (r"/assignments/validate", ValidateAssignmentHandler),
-    (r"/nbgrader_version", NbGraderVersionHandler)
+    (r"/nbgrader_version", NbGraderVersionHandler),
+    (r"/nbgrader/exam_submit", ExamSubmitHandler),
 ]
 
 

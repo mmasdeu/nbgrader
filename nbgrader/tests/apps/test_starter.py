@@ -267,3 +267,21 @@ class TestCatalanTemplates(BaseTestApp):
             assert auto["pregunta-7-tests"] == -1
             assert sorted(round(score, 6) for name, score in auto.items() if name != "pregunta-7-tests") == \
                 [-0.333333] * 8 + [1]
+
+
+def test_the_kernels_offered_are_those_of_the_server():
+    from ...server_extensions.formgrader.apihandlers import _template_kernels
+
+    def spec(language, display):
+        return {"spec": {"language": language, "display_name": display}}
+    # nb_conda_kernels: no kernel called python3 or sagemath
+    kernels, default = _template_kernels({
+        "conda-env-sage-py": spec("python", "Python [conda env:sage]"),
+        "conda-env-sage-sagemath": spec("sage", "SageMath [conda env:sage]"),
+        "julia-1.10": spec("julia", "Julia 1.10")})
+    assert [k["name"] for k in kernels] == ["conda-env-sage-sagemath", "conda-env-sage-py"]
+    assert default == "conda-env-sage-sagemath"
+    kernels, default = _template_kernels({"python3": spec("python", "Python 3"), "sagemath": spec("sage", "SageMath")})
+    assert default == "sagemath" and all(k["installed"] for k in kernels)
+    kernels, default = _template_kernels({})
+    assert default == "sagemath" and not any(k["installed"] for k in kernels)

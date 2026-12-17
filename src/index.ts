@@ -19,6 +19,7 @@ import { cellBadgesExtension } from "./create_assignment/badges";
 import { createAssignmentCommands } from "./create_assignment/commands";
 import { previewExtension } from "./create_assignment/preview";
 import { MOODLE_SETUP_COMMAND, moodleSetupExtension } from "./moodle/setup";
+import { examSubmitExtension } from "./exam_submit/index";
 
 /**
  * The plugin IDs
@@ -398,5 +399,6 @@ export default [
   cellBadgesExtension,
   createAssignmentCommands,
   previewExtension,
-  moodleSetupExtension
+  moodleSetupExtension,
+  examSubmitExtension
 ]

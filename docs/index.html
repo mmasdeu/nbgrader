@@ -320,6 +320,11 @@ footer li { margin-bottom: 6px; }
         <h3>Moodle, without leaving the browser</h3>
         <p>Import the zip and worksheet, autograde, export the grades and feedback. Set up a course from the Nbgrader menu, in Catalan, Spanish or English.</p>
       </article>
+      <article class="card">
+        <div class="ico" aria-hidden="true">🔒</div>
+        <h3>Exams handed in on paper</h3>
+        <p>A <strong>Submit</strong> button locks the notebook and shows a hash for the student to copy on paper; a plain Python cell does the same without nbgrader. The formgrader finds the submission of each code typed from a paper.</p>
+      </article>
     </div>
   </div>
 </section>
@@ -503,6 +508,7 @@ c.LateSubmissionPlugin.grace_period = 0        <span class="c"># seconds</span><
           <tr><td>Icons for each step</td><td>Also a <strong>Next Step</strong> column, tooltips, and a summary after Generate.</td></tr>
           <tr><td>Autograde one student, or everyone from a terminal</td><td><strong>Autograde all</strong> on the submissions page, with progress.</td></tr>
           <tr><td>Free-text due-date time zone; duplicate names allowed</td><td>A time-zone picker with live confirmation; names validated and duplicates refused.</td></tr>
+          <tr><td>No support for exams on paper</td><td>A <strong>Submit</strong> button that locks the notebook and gives a hash to copy on paper (a plain Python cell without nbgrader), and a page to check the codes.</td></tr>
           <tr><td>Collect from an exchange or <code>zip_collect</code></td><td>Also <code>moodle_collect</code>, <code>moodle_export</code>, <code>moodle_init</code>, formgrader buttons and a menu entry.</td></tr>
           <tr><td>Old gradebooks need <code>db upgrade</code>, old notebooks <code>nbgrader update</code></td><td>Both are upgraded automatically (the gradebook after a backup, notebooks in memory).</td></tr>
           <tr><td>Jupyter's orange and blue</td><td>A purple colour scheme, so the fork isn't mistaken for the original.</td></tr>

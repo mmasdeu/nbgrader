@@ -99,7 +99,9 @@ def _option_line(name: str, value: Any) -> str:
     section, option = name.split(".")
     if not (re.match(r"^[A-Za-z_]\w*$", section) and re.match(r"^[A-Za-z_]\w*$", option)):
         raise ValueError("Invalid option name: {!r}".format(name))
-    if not isinstance(value, (str, bool, int, float)):
+    simple = (str, bool, int, float)
+    if not (isinstance(value, simple) or
+            isinstance(value, list) and all(isinstance(item, simple) for item in value)):
         raise ValueError("Invalid value for {}: {!r}".format(name, value))
     return "c.{}.{} = {!r}".format(section, option, value)
 
