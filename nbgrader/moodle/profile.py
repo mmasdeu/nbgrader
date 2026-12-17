@@ -4,7 +4,7 @@ import os
 import re
 
 from textwrap import dedent
-from typing import Dict, List
+from typing import Any, Dict, List, Tuple
 
 import nbformat
 from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
@@ -226,6 +226,18 @@ def create_course(path: str, language: str = "ca", course_id: str = "", force: b
     with open(config_path, "w", encoding="utf-8") as f:
         f.write(CONFIG.format(course_id=course_id, language=language, **texts))
 
+    _write_header(header_path, texts)
+    written = [config_path, header_path]
+    if _write_guide(guide_path, texts):
+        written.append(guide_path)
+    return written
+
+
+#: Where the header of the notebooks is, relative to the course (``IncludeHeaderFooter.header``).
+HEADER = "source/header.ipynb"
+
+
+def _write_header(header_path: str, texts: Dict[str, str]) -> None:
     header = new_notebook(cells=[
         new_markdown_cell(texts["header"]),
         new_code_cell(texts["identification"]),
@@ -234,9 +246,63 @@ def create_course(path: str, language: str = "ca", course_id: str = "", force: b
     header.metadata["kernelspec"] = {"display_name": "SageMath", "language": "sage", "name": "sagemath"}
     nbformat.write(header, header_path)
 
-    written = [config_path, header_path]
-    if not os.path.exists(guide_path):
-        with open(guide_path, "w", encoding="utf-8") as f:
-            f.write("# {}\n\n{}".format(texts["guide_title"], texts["guide"]))
+
+def _write_guide(guide_path: str, texts: Dict[str, str]) -> bool:
+    """Write the guide (README.md) unless there is one already."""
+    if os.path.exists(guide_path):
+        return False
+    with open(guide_path, "w", encoding="utf-8") as f:
+        f.write("# {}\n\n{}".format(texts["guide_title"], texts["guide"]))
+    return True
+
+
+def _configured(config: Any, section: str, option: str) -> bool:
+    try:
+        return section in config and option in config[section]
+    except TypeError:
+        return False
+
+
+def complete_course(path: str, language: str, config: Any) -> Tuple[List[str], Dict[str, Any]]:
+    """Add what a Moodle course needs to a course that has a configuration already, without replacing anything: the
+    header of the notebooks (``source/header.ipynb``, unless there is one), the folder for the files of Moodle and the
+    guide (unless there is one). ``config`` is the configuration of the course as it is: the options it does not set
+    yet (the header, the stubs and the language of the exams, in ``language``) are returned, to be written in the block
+    of options of the formgrader.
+
+    Returns the files written and the options."""
+    if language not in PROFILES:
+        raise ProfileError("Unknown language {!r}: choose one of {}".format(language, ", ".join(sorted(PROFILES))))
+    texts = PROFILES[language]
+    path = os.path.abspath(path)
+    os.makedirs(os.path.join(path, "source"), exist_ok=True)
+    os.makedirs(os.path.join(path, "imports"), exist_ok=True)
+    written = []
+    options: Dict[str, Any] = {}
+
+    configured_header = config["IncludeHeaderFooter"]["header"] if _configured(config, "IncludeHeaderFooter", "header") \
+        else ""
+    if not configured_header:
+        header_path = os.path.join(path, HEADER)
+        if not os.path.exists(header_path):
+            _write_header(header_path, texts)
+            written.append(header_path)
+        options["IncludeHeaderFooter.header"] = HEADER
+    if not _configured(config, "ClearSolutions", "code_stub"):
+        options["ClearSolutions.code_stub"] = {"sage": texts["code_stub"], "python": texts["code_stub"]}
+    if not _configured(config, "ClearSolutions", "text_stub"):
+        options["ClearSolutions.text_stub"] = texts["text_stub"]
+    if not _configured(config, "ExamSubmit", "language"):
+        options["ExamSubmit.language"] = language
+    guide_path = os.path.join(path, "README.md")
+    if _write_guide(guide_path, texts):
         written.append(guide_path)
-    return written
+    return written, options
+
+
+def has_header(path: str, config: Any) -> bool:
+    """Do the notebooks of the course get a header (``IncludeHeaderFooter.header``, a file that exists)?"""
+    if not _configured(config, "IncludeHeaderFooter", "header"):
+        return False
+    header = config["IncludeHeaderFooter"]["header"]
+    return bool(header) and os.path.isfile(os.path.join(os.path.abspath(path), header))

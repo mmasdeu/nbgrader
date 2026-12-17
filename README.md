@@ -101,9 +101,12 @@ the next step of the assignment that is furthest behind. *Hide guide* folds it a
 
 The first step is to choose **how students get their assignments**. Three cards, one click each:
 
-- **Moodle** (Campus Virtual): you upload and download the files of Moodle yourself, from the formgrader. For a new course
-  it also writes the header that every notebook gets (name, last name and NIU of the student) and a guide, in Catalan,
-  Spanish or English (the same as **Nbgrader → Set Up the Course for Moodle…**). See [Moodle](#moodle).
+- **Moodle** (Campus Virtual): you upload and download the files of Moodle yourself, from the formgrader. It asks for
+  the name of the course and a language (Catalan, Spanish or English). For a new course it writes the configuration, the
+  header that every notebook gets (name, last name and NIU of the student), what students get instead of the solutions,
+  and a guide (the same as `nbgrader moodle_init`). For a course that has a configuration already, it can add the header
+  and the guide (and the options the configuration does not set yet), without replacing anything; until the notebooks
+  have a header, the guide says so. See [Moodle](#moodle).
 - **The nbgrader exchange** (JupyterHub or one shared server): it asks for a course id and the exchange folder, and can
   create the folder. The card says if the exchange works; if it stops working, the guide says why.
 - **By hand**: nothing to set up.
@@ -287,10 +290,11 @@ the assignment of Moodle and upload two files with the grades. nbgrader reads an
 else is done in the browser. (This replaces the scripts of
 [moodle_nbgrader](https://github.com/mmasdeu/moodle_nbgrader).)
 
-**Set up** (once per course): **Nbgrader → Set Up the Course for Moodle…**, or `nbgrader moodle_init FOLDER`
-(`--language=ca|es|en`; Catalan is the default). It writes `nbgrader_config.py` (with `c.FormgradeExtension.moodle = True`),
-`source/header.ipynb`, `imports/` and a `README.md` with these steps. If the configuration or the header exist, nothing is
-changed unless you ask (*Replace* / `--force`), and only those two files are replaced.
+**Set up** (once per course): in the formgrader, the *Moodle* card of the Getting started guide (see
+[Quick start](#quick-start)), or `nbgrader moodle_init FOLDER` (`--language=ca|es|en`; Catalan is the default). It writes
+`nbgrader_config.py` (with `c.FormgradeExtension.moodle = True`), `source/header.ipynb`, `imports/` and a `README.md` with
+these steps. On an existing course the guide only adds what is missing; `moodle_init` changes nothing unless given
+`--force`, which replaces the configuration and the header (only those two files).
 
 **For each assignment:**
 
@@ -404,7 +408,7 @@ the gradebook, the command line tools, the metadata (schema version 3) and the e
 | Autograde one student at a time, or all from the terminal | **Autograde all** on the submissions page, with progress. |
 | Free-text due-date time zone; duplicate assignment names can be created | **Time-zone picker** with a live confirmation; names validated, duplicates refused. |
 | No support for exams on paper | **Submit** button that locks the notebook and gives a hash to copy on paper (a plain Python cell for students without nbgrader), and a page to check the codes. |
-| Collect from an exchange or `zip_collect` | Also **`moodle_collect`, `moodle_export`, `moodle_init`**, formgrader buttons and a JupyterLab menu entry for Moodle. |
+| Collect from an exchange or `zip_collect` | Also **`moodle_collect`, `moodle_export`, `moodle_init`**, formgrader buttons, and the course set up from the formgrader. |
 | Jupyter's orange and blue | A **purple** colour scheme, so this fork is not mistaken for the original. |
 | `ClearSolutions.code_stub` without Sage | Default stub for the language `sage`. |
 
@@ -423,14 +427,14 @@ the gradebook, the command line tools, the metadata (schema version 3) and the e
 - Everything else of an existing course keeps working. Behaviour changes: the score and the `False`/NumPy cases above; the Create Assignment sidebar and its panel are gone;
   *Mark Solution Region* on a plain code cell makes an autograded question.
 - New formgrader HTTP endpoints: `POST /formgrader/api/assignment/<id>` (creates only), `…/assignment/<id>/notebook`,
-  `…/preview_student_version`, `…/update_notebook_metadata`, `…/moodle_setup`, `…/moodle/<id>/…` and
+  `…/preview_student_version`, `…/update_notebook_metadata`, `…/moodle/<id>/…` and
   `/formgrader/api/distribution`, `/formgrader/api/notebook_templates`, `…/assignment/<id>/hashes`, and for the
   students `/nbgrader/exam_submit`. The assignment and
   submission models have new fields (`stage`, `next_step`, `late_submission_penalty`, `final_score`, …).
 - New Python modules: `nbgrader.grading`, `nbgrader.latepenalty`, `nbgrader.preview`, `nbgrader.starter`,
   `nbgrader.metadata_update`, `nbgrader.moodle`, `nbgrader.distribution`, `nbgrader.exam_submit`, and the preprocessors `ExamSubmit` and `SplitCells`.
 
-The reasons for each change, what was tested and what was not, are in `ITEM_1.md` to `ITEM_37.md`; `PLAN.md` is the plan
+The reasons for each change, what was tested and what was not, are in `ITEM_1.md` to `ITEM_38.md`; `PLAN.md` is the plan
 they come from.
 
 ---

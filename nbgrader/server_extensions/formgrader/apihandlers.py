@@ -17,7 +17,7 @@ from ...metadata_update import upgraded_metadata
 from ...preview import preview_html
 from ...starter import KNOWN_KERNELS, TEMPLATE_CHOICES, TEMPLATES, new_notebook_from_template
 from ...latepenalty import get_late_penalty_plugin, update_late_penalty
-from ...moodle.profile import ExistsError, ProfileError, create_course, describe_course, valid_course_id
+from ...moodle.profile import ProfileError, complete_course, create_course, has_header, valid_course_id
 from ...moodle.profile import PROFILES, LANGUAGE_NAMES
 from ...distribution import METHODS, create_exchange_folder, write_options
 from ... import exam_submit
@@ -562,6 +562,9 @@ class DistributionHandler(BaseApiHandler):
         state["config_exists"] = os.path.isfile(config_path)
         state["languages"] = LANGUAGE_NAMES
         state["course_folder"] = os.path.basename(os.path.normpath(self.coursedir.root))
+        # does the course have the header of the notebooks (name, last name, NIU) that a Moodle course needs?
+        config = self.settings['nbgrader_formgrader'].distribution_config()
+        state["moodle_header"] = has_header(self.coursedir.root, config)
         return state
 
     @web.authenticated
@@ -585,16 +588,37 @@ class DistributionHandler(BaseApiHandler):
 
         if method == "moodle":
             options["FormgradeExtension.moodle"] = True
+            language = str(data.get("language", "ca"))
+            if language not in PROFILES:
+                raise web.HTTPError(400, reason="Unknown language")
+            course_id = str(data.get("course_id", "")).strip()
+            if course_id and not valid_course_id(course_id):
+                raise web.HTTPError(400, reason="Invalid course name: use letters, digits, spaces, dots, hyphens "
+                                                "and underscores (at most 64)")
             if not os.path.isfile(config_path):
                 # a new course: the whole profile (header of the notebooks, stubs, guide)
-                language = str(data.get("language", "ca"))
-                if language not in PROFILES:
-                    raise web.HTTPError(400, reason="Unknown language")
                 try:
-                    create_course(root, language, str(data.get("course_id", "")).strip())
+                    create_course(root, language, course_id)
                 except ProfileError as e:
                     raise web.HTTPError(400, reason=str(e).replace("\n", " "))
                 messages.append("The course was set up for Moodle (configuration, header of the notebooks, guide).")
+            else:
+                if course_id:
+                    options["CourseDirectory.course_id"] = course_id
+                    self.coursedir.course_id = course_id
+                if data.get("header") is True:
+                    # a course with a configuration already: add what is missing, replace nothing
+                    config = self.settings['nbgrader_formgrader'].distribution_config()
+                    try:
+                        written, added = complete_course(root, language, config)
+                    except ProfileError as e:
+                        raise web.HTTPError(400, reason=str(e).replace("\n", " "))
+                    options.update(added)
+                    if written:
+                        messages.append("Written: {}.".format(", ".join(os.path.relpath(p, root) for p in written)))
+                    if "IncludeHeaderFooter.header" in added:
+                        messages.append("The notebooks of the students will start with the header "
+                                        "(source/header.ipynb): generate the assignments again.")
 
         elif method == "exchange":
             course_id = str(data.get("course_id", "")).strip()
@@ -620,39 +644,6 @@ class DistributionHandler(BaseApiHandler):
         state = self.state()
         state["messages"] = messages
         self.write(json.dumps(state))
-
-
-class MoodleSetupHandler(BaseApiHandler):
-    """Set up the folder of the course for Moodle (``nbgrader moodle_init``) from the Nbgrader menu of JupyterLab.
-
-    The course is the folder where JupyterLab was started: that is where nbgrader looks for its configuration.
-    Nothing is ever deleted, and an existing configuration or header is only replaced if it is asked."""
-
-    @web.authenticated
-    @check_notebook_dir
-    def get(self):
-        self.write(json.dumps(describe_course(self.coursedir.root)))
-
-    @web.authenticated
-    @check_xsrf
-    @check_notebook_dir
-    def post(self):
-        data = self.get_json_body()
-        if not isinstance(data, dict):
-            raise web.HTTPError(400, reason="Expected a JSON object with a 'language'")
-        try:
-            written = create_course(
-                self.coursedir.root, str(data.get("language", "ca")), str(data.get("course_id", "")).strip(),
-                force=data.get("force") is True)
-        except ExistsError as e:
-            # (the message of the command line tells to use --force, which is a tick box here)
-            raise web.HTTPError(409, reason="{} {} already: nothing was changed. Tick the box to replace the "
-                                "configuration and the header (nothing else is touched).".format(
-                                    ", ".join(e.files), "exists" if len(e.files) == 1 else "exist"))
-        except ProfileError as e:
-            raise web.HTTPError(400, reason=str(e).replace("\n", " "))
-        root = self.coursedir.root
-        self.write(json.dumps({"success": True, "files": [os.path.relpath(p, root) for p in written]}))
 
 
 class MoodleHandler(BaseApiHandler):
@@ -823,7 +814,6 @@ default_handlers = [
     (r"/formgrader/api/update_notebook_metadata", UpdateNotebookMetadataHandler),
     (r"/formgrader/api/distribution", DistributionHandler),
     (r"/formgrader/api/notebook_templates", NotebookTemplatesHandler),
-    (r"/formgrader/api/moodle_setup", MoodleSetupHandler),
     (r"/formgrader/api/moodle/([^/]+)/release", MoodleReleaseHandler),
     (r"/formgrader/api/moodle/([^/]+)/import", MoodleImportHandler),
     (r"/formgrader/api/moodle/([^/]+)/export", MoodleExportHandler),

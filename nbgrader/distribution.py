@@ -101,7 +101,8 @@ def _option_line(name: str, value: Any) -> str:
         raise ValueError("Invalid option name: {!r}".format(name))
     simple = (str, bool, int, float)
     if not (isinstance(value, simple) or
-            isinstance(value, list) and all(isinstance(item, simple) for item in value)):
+            isinstance(value, list) and all(isinstance(item, simple) for item in value) or
+            isinstance(value, dict) and all(isinstance(k, str) and isinstance(v, simple) for k, v in value.items())):
         raise ValueError("Invalid value for {}: {!r}".format(name, value))
     return "c.{}.{} = {!r}".format(section, option, value)
 

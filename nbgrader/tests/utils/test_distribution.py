@@ -91,12 +91,16 @@ class TestWriteOptions:
         with pytest.raises(ValueError):
             write_options(path, {"Exchange.root; import os": "x"})
         with pytest.raises(ValueError):
-            write_options(path, {"Exchange.root": {"not": "a simple value"}})
+            write_options(path, {"Exchange.root": {"nested": ["not", "simple"]}})
+        with pytest.raises(ValueError):
+            write_options(path, {"Exchange.root": {1: "keys must be strings"}})
         with pytest.raises(ValueError):
             write_options(path, {"ExamSubmit.assignments": [object()]})
         # a list of simple values is written as a literal
         write_options(path, {"ExamSubmit.assignments": ["exam1", 'x"]; import os']})
         assert self._load(path).ExamSubmit.assignments == ["exam1", 'x"]; import os']
+        write_options(path, {"ClearSolutions.code_stub": {"python": "# CODE", "sage": "x'); import os"}})
+        assert self._load(path).ClearSolutions.code_stub == {"python": "# CODE", "sage": "x'); import os"}
 
     def test_create_the_exchange_folder(self, tmp_path):
         root = str(tmp_path / "exchange")

@@ -154,14 +154,29 @@ var nbgGuide = (function () {
             "You upload the notebook to Moodle, download the submissions and the grading worksheet from it, and upload the grades and the feedback.",
             function (form, button) {
                 button.text("Use Moodle");
-                var language = null;
+                var course = $("<input/>").attr("type", "text").addClass("form-control input-sm")
+                    .val(state.exchange.course_id || state.course_folder);
+                field(form, "Course name", course);
+                var language = $("<select/>").addClass("form-control input-sm");
+                _.each(state.languages, function (name, code) { language.append($("<option/>").val(code).text(name)); });
+                field(form, "Language of the notebooks' header", language);
+                var header = null;
                 if (!state.config_exists) {
-                    language = $("<select/>").addClass("form-control input-sm");
-                    _.each(state.languages, function (name, code) { language.append($("<option/>").val(code).text(name)); });
-                    field(form, "Language of the notebooks' header", language);
-                    form.append(el("p", "nbg-small", "A new course: this also writes the header of the notebooks (name, last name and NIU) and a guide."));
+                    form.append(el("p", "nbg-small", "A new course: this writes the configuration, the header of the " +
+                        "notebooks (name, last name and NIU), what students get instead of the solutions, and a guide (README.md)."));
+                } else if (!state.moodle_header) {
+                    header = $("<input/>").attr("type", "checkbox").prop("checked", true);
+                    var label = el("label", "nbg-check");
+                    label.append(header).append(" Add the header of the notebooks (name, last name and NIU), and a guide. " +
+                        "Nothing that exists is replaced.");
+                    form.append(label);
+                } else {
+                    form.append(el("p", "nbg-ok", "The notebooks have the header (name, last name and NIU)."));
                 }
-                return function () { return language ? {method: "moodle", language: language.val()} : {method: "moodle"}; };
+                return function () {
+                    return {method: "moodle", course_id: course.val(), language: language.val(),
+                            header: header ? header.prop("checked") : false};
+                };
             }));
 
         cards.append(option("exchange", "nbgrader exchange (JupyterHub)",
@@ -221,6 +236,16 @@ var nbgGuide = (function () {
         change.click(function (event) { event.preventDefault(); chooserOpen = true; render(); });
         line.append(" ").append(change);
         box.append(line);
+        if (state.method === "moodle" && !state.moodle_header) {
+            var missing = el("div", "nbg-alert").attr("id", "warning-moodle-header");
+            missing.append(el("b", "", "The notebooks have no header. "));
+            missing.append(document.createTextNode("With it, each notebook starts with a cell where students write " +
+                "their name, last name and NIU, so that every notebook says whose it is. "));
+            var add = el("a", "nbg-link", "Add it").attr("href", "#");
+            add.click(function (event) { event.preventDefault(); chooserOpen = true; render(); });
+            missing.append(add);
+            box.append(missing);
+        }
         if (state.method === "exchange" && !state.exchange.usable) {
             var warning = el("div", "nbg-alert").attr("id", "warning-exchange");
             warning.append(el("b", "", "The exchange does not work yet. "));

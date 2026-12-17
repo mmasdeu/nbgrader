@@ -12,12 +12,11 @@ This replaces the scripts of `moodle_nbgrader <https://github.com/mmasdeu/moodle
 Setting up a course
 -------------------
 
-From JupyterLab: start it in the folder of the course (``cd AlgebraLineal; jupyter lab``) and choose **Nbgrader → Set Up the
-Course for Moodle…** (or find it in the command palette). The dialog says which folder it is (the folder where JupyterLab was
-started: that is where nbgrader looks for its configuration), asks the language and the name of the course, and writes the
-files. If there is a configuration or a header already, nothing is changed unless you tick *Replace the configuration and
-the header* (the notebooks and everything else are kept). It works at once: the Moodle buttons of the formgrader appear
-without restarting JupyterLab. The same from the command line::
+From JupyterLab: start it in the folder of the course (``cd AlgebraLineal; jupyter lab``), open **Nbgrader →
+Formgrader**, and choose **Moodle** in the first step of the *Getting started* guide. It asks the name of the course
+and the language, and writes the files. In a course that has a configuration already it can add the header and the
+guide, and the options that the configuration does not set yet, without replacing anything; until the notebooks have
+a header, the guide says so. It works at once, without restarting JupyterLab. The same from the command line::
 
     nbgrader moodle_init AlgebraLineal
     cd AlgebraLineal
@@ -30,8 +29,9 @@ that explains the steps. It never deletes anything: if there is a configuration 
 text that the students get in place of the solution and the guide is Catalan (as at the UAB), or ``--language=es``
 or ``--language=en``.
 
-In an existing course, ``nbgrader moodle_init .`` adds this, and
-``c.FormgradeExtension.moodle = True`` shows the Moodle buttons in the formgrader.
+In an existing course, the guide of the formgrader adds what is missing (or ``nbgrader moodle_init . --force``
+replaces the configuration and the header), and ``c.FormgradeExtension.moodle = True`` shows the Moodle buttons in the
+formgrader.
 
 The cycle of an assignment
 --------------------------

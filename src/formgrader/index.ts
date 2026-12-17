@@ -9,7 +9,9 @@ export class FormgraderWidget extends IFrame {
     constructor(app: JupyterFrontEnd, url:string) {
       super();
       this.referrerPolicy = 'strict-origin-when-cross-origin';
-      this.sandbox = ['allow-scripts', 'allow-same-origin', 'allow-forms'];
+      // allow-downloads: "Moodle: download", the exported grades and feedback, the CSV of codes are downloads,
+      // which a sandboxed frame silently drops without it; allow-popups: links that open a new tab
+      this.sandbox = ['allow-scripts', 'allow-same-origin', 'allow-forms', 'allow-downloads', 'allow-popups'];
 
       this.node.id = "formgrader-iframe"
       this.app = app;

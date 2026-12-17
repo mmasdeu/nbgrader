@@ -461,3 +461,54 @@ class TestInit(BaseTestApp):
         stubs = [c.source for c in released.cells if c.metadata.get("nbgrader", {}).get("solution")]
         assert len(stubs) == 7 and all("ESCRIVIU EL CODI AQUÍ" in s for s in stubs)
         assert "BEGIN HIDDEN" not in "\n".join(c.source for c in released.cells)
+
+
+class TestCompleteCourse:
+    """A course with a configuration already gets what Moodle needs from the guide of the formgrader, without
+    anything being replaced (see nbgrader.moodle.profile.complete_course)."""
+
+    def _load(self, path):
+        from traitlets.config.loader import PyFileConfigLoader
+        return PyFileConfigLoader("nbgrader_config.py", path=str(path)).load_config()
+
+    def test_adds_the_header_stubs_and_guide(self, tmp_path):
+        from ...distribution import write_options
+        from ...moodle.profile import complete_course, has_header
+        config_path = tmp_path / "nbgrader_config.py"
+        config_path.write_text("c = get_config()\nc.CourseDirectory.course_id = 'old'\n")
+        assert not has_header(str(tmp_path), self._load(tmp_path))
+        written, options = complete_course(str(tmp_path), "es", self._load(tmp_path))
+        assert sorted(os.path.relpath(p, str(tmp_path)) for p in written) == ["README.md", join("source", "header.ipynb")]
+        assert options["IncludeHeaderFooter.header"] == "source/header.ipynb"
+        assert options["ClearSolutions.text_stub"] == PROFILES["es"]["text_stub"]
+        assert options["ClearSolutions.code_stub"]["sage"] == PROFILES["es"]["code_stub"]
+        assert options["ExamSubmit.language"] == "es"
+        header = nbformat.read(str(tmp_path / "source" / "header.ipynb"), 4)
+        assert "NIU" in header.cells[1].source
+        write_options(str(config_path), options)
+        config = self._load(tmp_path)
+        assert config.CourseDirectory.course_id == "old" and has_header(str(tmp_path), config)
+        # a second time nothing is added
+        assert complete_course(str(tmp_path), "es", config) == ([], {})
+
+    def test_nothing_is_replaced(self, tmp_path):
+        from ...moodle.profile import complete_course
+        (tmp_path / "source").mkdir()
+        (tmp_path / "source" / "header.ipynb").write_text("mine")
+        (tmp_path / "README.md").write_text("mine")
+        (tmp_path / "nbgrader_config.py").write_text(
+            "c = get_config()\nc.ClearSolutions.text_stub = 'MINE'\nc.ExamSubmit.language = 'en'\n")
+        written, options = complete_course(str(tmp_path), "ca", self._load(tmp_path))
+        assert written == []
+        assert (tmp_path / "source" / "header.ipynb").read_text() == "mine"
+        assert (tmp_path / "README.md").read_text() == "mine"
+        # the existing header file is used; the options set already are kept
+        assert options["IncludeHeaderFooter.header"] == "source/header.ipynb"
+        assert "ClearSolutions.text_stub" not in options and "ExamSubmit.language" not in options
+        assert "ClearSolutions.code_stub" in options
+        # a header configured elsewhere is kept
+        (tmp_path / "nbgrader_config.py").write_text("c = get_config()\nc.IncludeHeaderFooter.header = 'other.ipynb'\n")
+        _, options = complete_course(str(tmp_path), "ca", self._load(tmp_path))
+        assert "IncludeHeaderFooter.header" not in options
+        with pytest.raises(ProfileError):
+            complete_course(str(tmp_path), "fr", self._load(tmp_path))
